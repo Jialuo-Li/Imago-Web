@@ -190,7 +190,7 @@
   </figure>
 
   <h3>What does not help: prompt likelihood and larger backbones</h3>
-  <p>SpectraReward, another training-free reward, measures the log-likelihood of reconstructing the prompt from the image. Over hundreds of tokens an omitted entity changes only a small part of that likelihood, and ProbScore outperforms it in every prompt-length regime. Scaling ProbScore's backbone from 4B to 320B parameters does not help either: all five backbones improve the base models by comparable margins.</p>
+  <p>SpectraReward, another training-free reward, measures the log-likelihood of reconstructing the prompt from the image. Over hundreds of tokens an omitted entity changes only a small part of that likelihood: ProbScore outperforms it across the short-, medium-, and long-prompt regimes, with its advantage widening sharply on longer benchmarks. Scaling ProbScore's backbone from 4B to 320B parameters does not help either: all five backbones improve the base models by comparable margins.</p>
 
   <div class="figrow">
     <figure id="fig-spectra" data-fig="spectra">
@@ -200,7 +200,7 @@
       </div>
       <div class="legend"></div>
       <div class="chart"></div>
-      <figcaption><b>Rating alignment beats prompt likelihood.</b> Relative gain over the base model on each benchmark, with the same frozen Qwen3.5-9B.</figcaption>
+      <figcaption><b>ProbScore's advantage widens on longer prompts.</b> Relative gain over the base model on each benchmark, with the same frozen Qwen3.5-9B.</figcaption>
     </figure>
     <figure id="fig-scale" data-fig="scaling">
       <div class="fig-head">
