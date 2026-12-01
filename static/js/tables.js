@@ -1,5 +1,5 @@
 /* The main comparison table (the paper's last table), as a table: every number is visible. The compositional mean
-   is also drawn as a bar; on an Imago row the pale part is the base model's mean and the strong part the gain. Hovering a row compares an Imago
+   is also drawn as a dot on a common scale; on an Imago row a line runs from the base model's mean to its own. Hovering a row compares an Imago
    model with its base; hovering a column header explains the benchmark. */
 (function () {
   "use strict";
@@ -14,13 +14,15 @@
     const wrap = el.querySelector(".table-wrap"), cols = M.cols, dec = M.decimals, B = Object.fromEntries((P.benchmarks || []).map((b) => [b.key, b]));
     const rows = M.groups.flatMap((g) => g.rows), byName = Object.fromEntries(rows.map((r) => [r.name, r]));
     const mi = cols.indexOf("mean"), rest = cols.filter((c) => c !== "mean");
+    const means = rows.map((r) => r.v[mi]), lo = Math.floor(d3.min(means) / 5) * 5, hi = Math.ceil(d3.max(means) / 5) * 5;
+    const pos = (v) => ((v - lo) / (hi - lo) * 100).toFixed(1);
     const fmt = (r, c) => { const k = cols.indexOf(c), v = r.v[k]; return v == null ? "–" : (+v).toFixed(dec[k]); };
     const span = (name, n, cls) => `<th class="span ${cls}" colspan="${n}"><span class="reg">${name}</span></th>`;
     const tr = (r) => {
       const base = r.imago && byName[r.base], bold = (c) => (r.bold[cols.indexOf(c)] ? " best" : "");
       return `<tr class="${r.imago ? "ours" : ""}" data-name="${I.esc(r.name)}">
-        <td class="l">${r.imago ? `<i>${I.esc(r.name)}</i>` : I.esc(r.name)}</td><td class="sz">${r.size || "–"}</td>
-        <td class="meanc${bold("mean")}" data-c="mean"><span class="mb"><i data-w="${r.v[mi]}" style="width:0"></i>${base ? `<u style="width:${base.v[mi]}%"></u>` : ""}</span><span class="mv">${fmt(r, "mean")}</span></td>
+        <td class="l">${r.imago ? `<i>${I.esc(r.name)}</i>` : I.esc(r.name)}</td><td class="sz">${r.size ? (/B$/.test(r.size) ? r.size : r.size + "B") : "–"}</td>
+        <td class="meanc${bold("mean")}" data-c="mean"><span class="mb">${base ? `<u style="left:${pos(base.v[mi])}%;width:${(pos(r.v[mi]) - pos(base.v[mi])).toFixed(1)}%"></u><s style="left:${pos(base.v[mi])}%"></s>` : ""}<i data-x="${pos(r.v[mi])}" style="left:0"></i></span><span class="mv">${fmt(r, "mean")}</span></td>
         ${rest.map((c) => `<td class="${AVG.includes(c) ? "avg" : ""}${bold(c)}" data-c="${c}">${fmt(r, c)}</td>`).join("")}</tr>`;
     };
     const body = M.groups.map((g, gi) => (g.title ? `<tr class="group"><td colspan="${cols.length + 2}">${I.esc(g.title)}</td></tr>` : `<tr class="sep"><td colspan="${cols.length + 2}"></td></tr>`) + g.rows.map(tr).join("")).join("");
@@ -30,7 +32,7 @@
       <tr>${rest.map((c) => `<th data-c="${c}" class="${REGIME[c] ? "reg-" + REGIME[c] : ""}">${HEAD[c]}</th>`).join("")}</tr></thead>
       <tbody>${body}</tbody></table>`;
     const table = wrap.querySelector("table"), bars = [...table.querySelectorAll(".mb i")];
-    const fill = (animate) => bars.forEach((b, i) => { b.style.transitionDelay = animate ? `${I.dur(200 + i * 35)}ms` : "0ms"; b.style.width = b.dataset.w + "%"; });
+    const fill = (animate) => { table.classList.add("filled"); bars.forEach((b, i) => { b.style.transitionDelay = animate ? `${I.dur(200 + i * 35)}ms` : "0ms"; b.style.left = b.dataset.x + "%"; }); };
     I.reveal(table);
 
     // a column: highlight it, and explain the header
@@ -65,6 +67,6 @@
         leave() { trEl.classList.remove("row-on"); if (partner) partner.classList.remove("base-on"); I.tip.hide(); },
       });
     });
-    return { render: () => fill(false), play: () => { bars.forEach((b) => { b.style.transitionDelay = "0ms"; b.style.width = "0"; }); requestAnimationFrame(() => requestAnimationFrame(() => fill(true))); } };
+    return { render: () => fill(false), play: () => { table.classList.remove("filled"); bars.forEach((b) => { b.style.transitionDelay = "0ms"; b.style.left = "0"; }); requestAnimationFrame(() => requestAnimationFrame(() => fill(true))); } };
   });
 })();

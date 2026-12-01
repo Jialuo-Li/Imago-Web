@@ -40,12 +40,13 @@
     return g;
   }
   /* benchmark names under a categorical axis: two lines as in the paper's tables, a bar in the regime's colour above them */
+  const SHORT = { tcb: "Comp", tiif: "TIIF", sge: "Spatial", core: "CoRe", lpd: "LPD", at2i: "Arena", lbt: "Long" };
   function benchAxis(svg, xc, y0, bw, { short = false } = {}) {
     const g = svg.append("g").attr("class", "axis bench-axis");
     BENCH.forEach((b, i) => {
       const cx = xc(i);
       g.append("rect").attr("x", cx - bw / 2 + 2).attr("y", y0 + 5).attr("width", bw - 4).attr("height", 3).attr("rx", 1.5).attr("fill", REG[b.regime]);
-      const lines = short ? [b.key === "at2i" ? "Arena" : I.twoLine(b.name)[0].replace("T2I", b.key === "tcb" ? "Comp" : b.key === "core" ? "CoRe" : "T2I")] : I.twoLine(b.name);
+      const lines = short ? [SHORT[b.key] || b.name] : I.twoLine(b.name);
       lines.forEach((t, k) => g.append("text").attr("class", "bl").attr("data-b", i).attr("x", cx).attr("y", y0 + 23 + k * 14).attr("text-anchor", "middle").text(t));
     });
     return g;
@@ -75,6 +76,8 @@
     sel.transition().delay((d, i) => I.dur(typeof delay === "function" ? delay(d, i) : delay)).duration(I.dur(ms)).attr("opacity", 1);
     return sel;
   };
+  /* text that stays legible over marks */
+  const halo = (t) => t.attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 4).attr("stroke-linejoin", "round");
   const panelTitle = (svg, x, y, name) => svg.append("text").attr("x", x).attr("y", y).attr("font-size", 13.5).attr("font-weight", 700).attr("fill", INK).text(name);
   const fig = (name, build) => I.register(name, (el) => {
     const mount = el.querySelector(".chart");
@@ -88,7 +91,8 @@
     const D = P.teaser;
     const rows = {};
     ((P.main || {}).groups || []).forEach((g) => g.rows.forEach((r) => (rows[r.name] = r)));
-    const col = (name, c) => { const r = rows[name], k = P.main.cols.indexOf(c); return r ? r.v[k] : null; };
+    const rowOf = (name) => { const p = byName[name]; return rows[(p && p.row) || name]; };
+    const col = (name, c) => { const r = rowOf(name), k = P.main.cols.indexOf(c); return r ? r.v[k] : null; };
     const narrow = mount.clientWidth < 640, H = narrow ? 360 : 420;
     const { svg, W } = canvas(mount, H), m = { l: 46, r: 12, t: 12, b: 46 };
     const x = d3.scaleLinear().domain([0, 1]).range([m.l + 6, W - m.r - 6]), y = d3.scaleLinear().domain(D.yRange).range([H - m.b, m.t]);
@@ -170,11 +174,11 @@
       enter(ev, d) {
         const on = pair(d.name);
         svg.classed("focusing-m", true).selectAll("[data-m]").classed("on", function () { return on.includes(this.dataset.m); });
-        const r = rows[d.name], a = D.arrows.find((q) => q.to === d.name), b = a && rows[a.from];
+        const r = rowOf(d.name), a = D.arrows.find((q) => q.to === d.name), b = a && rowOf(a.from);
         const row = (k, c, max, dd = 1) => ({ k, v: f(col(d.name, c), dd), bar: col(d.name, c) / max, color: c === "mean" ? BLUE : null, on: c === "mean" });
         I.tip.show(I.card({
           title: d.kind === "imago" ? `<i>${I.esc(d.name)}</i>` : I.esc(d.name), color: d.kind === "proprietary" ? "#f5a623" : d.kind === "open" ? "#c5ccd6" : BLUE,
-          sub: `${KIND[d.kind]}${d.sizeB ? ` · ${r && r.size ? r.size : d.sizeB + "B"}` : ""}`,
+          sub: `${KIND[d.kind]}${d.sizeB ? ` · ${d.sizeB}B` : ""}`,
           rows: r ? [row("Compositional mean", "mean", 100), row("Short prompts", "shortAvg", 100), row("Medium prompts", "mediumAvg", 100), row("Long prompts", "longAvg", 100),
             { k: "PickScore", v: f(col(d.name, "db"), 1) }] : [{ k: "Compositional score", v: f(d.y, 1), on: true }],
           note: b ? `${I.esc(a.from)} ${f(col(a.from, "mean"), 1)} → ${f(col(d.name, "mean"), 1)} after <i>Imago</i> RL` : "",
@@ -238,7 +242,7 @@
     const g = svg.append("g").attr("transform", `translate(${narrow ? Math.max(0, (W - mw) / 2) : 0} 0)`);
     names.forEach((nm, i) => {
       g.append("text").attr("data-e", nm).attr("x", 104).attr("y", 34 + i * cell + cell / 2 + 4).attr("text-anchor", "end").attr("font-size", 13.5).attr("font-weight", 700).attr("fill", COL[nm]).text(nm);
-      g.append("text").attr("data-e", nm).attr("x", 112 + i * cw + cw / 2).attr("y", 22).attr("text-anchor", "middle").attr("font-size", narrow ? 10.5 : 12.5).attr("fill", COL[nm]).text(nm);
+      g.append("text").attr("data-e", nm).attr("x", 112 + i * cw + cw / 2).attr("y", 22).attr("text-anchor", "middle").attr("font-size", 12.5).attr("fill", COL[nm]).text(narrow ? nm.replace("Reward", "").replace("Score", "") : nm);
     });
     const cells = [];
     names.forEach((a, i) => names.forEach((b, j) => { if (j <= i) cells.push({ a, b, i, j, r: i === j ? null : r(a, b) }); }));
@@ -410,19 +414,21 @@
     const BB = Object.fromEntries(D.backbones.map((b) => [b.key, b]));
     const ph = 132, H = (ph + 50) * 2 + 8, { svg, W } = canvas(mount, H), m = { l: 40, r: 4, t: 24 };
     keys.forEach((k, pi) => {
-      const g = svg.append("g").attr("transform", `translate(0 ${pi * (ph + 50)})`), all = cats.flatMap((c) => D[k][c]);
-      const y = d3.scaleLinear().domain([Math.floor(d3.min(all) * 10) / 10 - 0.02, Math.min(1, Math.ceil(d3.max(all) * 10) / 10)]).range([ph, m.t]);
+      const g = svg.append("g").attr("transform", `translate(0 ${pi * (ph + 50)})`);
+      const stat = (c) => { if (D.box) return D.box[k][c]; const v = D[k][c].slice().sort(d3.ascending); return { min: v[0], q1: d3.quantile(v, 0.25), med: d3.quantile(v, 0.5), q3: d3.quantile(v, 0.75), max: v[v.length - 1] }; };
+      const lo = d3.min(cats, (c) => stat(c).min), hi = d3.max(cats, (c) => stat(c).max), unit = hi > 2 ? 10 : 0.1;
+      const y = d3.scaleLinear().domain([Math.floor(lo / unit) * unit - unit * 0.2, Math.min(unit * 10, Math.ceil(hi / unit) * unit)]).range([ph, m.t]);
       const bw = (W - m.l - m.r) / cats.length, xc = (i) => m.l + bw * (i + 0.5), w = Math.min(34, bw - 14);
       panelTitle(g, m.l, 13, MODEL[k]);
-      axisY(g, y, m.l, W - m.r, { ticks: 4, fmt: d3.format(".1f") });
+      axisY(g, y, m.l, W - m.r, { ticks: 4, fmt: d3.format(unit === 10 ? "d" : ".1f") });
       g.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", ph + 0.5).attr("y2", ph + 0.5).attr("stroke", "#c8cdd4");
       const boxes = g.append("g").selectAll("g").data(cats).join("g").attr("class", "box").attr("transform", (c, i) => `translate(${xc(i)} 0)`);
       boxes.each(function (c) {
-        const v = D[k][c].slice().sort(d3.ascending), q = (p) => d3.quantile(v, p), b = d3.select(this), col = c === "Base" ? "#c5ccd6" : c === "9B" ? BLUE : PALE, edge = c === "Base" ? "#6b7480" : BLUE_D;
-        b.append("line").attr("y1", y(v[0])).attr("y2", y(v[v.length - 1])).attr("stroke", edge).attr("stroke-width", 1.2);
-        [v[0], v[v.length - 1]].forEach((e) => b.append("line").attr("x1", -w / 4).attr("x2", w / 4).attr("y1", y(e)).attr("y2", y(e)).attr("stroke", edge).attr("stroke-width", 1.2));
-        b.append("rect").attr("x", -w / 2).attr("width", w).attr("y", y(q(0.75))).attr("height", Math.max(1, y(q(0.25)) - y(q(0.75)))).attr("rx", 3).attr("fill", col).attr("stroke", edge).attr("stroke-width", 1.1);
-        b.append("line").attr("x1", -w / 2).attr("x2", w / 2).attr("y1", y(q(0.5))).attr("y2", y(q(0.5))).attr("stroke", INK).attr("stroke-width", 1.8);
+        const q = stat(c), b = d3.select(this), col = c === "Base" ? "#c5ccd6" : c === "9B" ? BLUE : PALE, edge = c === "Base" ? "#6b7480" : BLUE_D;
+        b.append("line").attr("y1", y(q.min)).attr("y2", y(q.max)).attr("stroke", edge).attr("stroke-width", 1.2);
+        [q.min, q.max].forEach((e) => b.append("line").attr("x1", -w / 4).attr("x2", w / 4).attr("y1", y(e)).attr("y2", y(e)).attr("stroke", edge).attr("stroke-width", 1.2));
+        b.append("rect").attr("x", -w / 2).attr("width", w).attr("y", y(q.q3)).attr("height", Math.max(1, y(q.q1) - y(q.q3))).attr("rx", 3).attr("fill", col).attr("stroke", edge).attr("stroke-width", 1.1);
+        b.append("line").attr("x1", -w / 2).attr("x2", w / 2).attr("y1", y(q.med)).attr("y2", y(q.med)).attr("stroke", INK).attr("stroke-width", 1.8);
         b.append("text").attr("y", ph + 17).attr("text-anchor", "middle").attr("font-size", 12.5).attr("font-weight", c === "9B" ? 700 : 400).attr("fill", c === "9B" ? BLUE_D : MUTED).text(c);
         if (pi === 1) b.append("text").attr("y", ph + 33).attr("text-anchor", "middle").attr("font-size", 11).attr("fill", "#8c939c").text(c === "Base" ? "–" : f(BB[c].meanR, 3));
       });
@@ -431,9 +437,9 @@
       I.interact(boxes, {
         enter(ev, c) {
           g.classed("focusing", true); boxes.classed("on", (o) => o === c);
-          const v = D[k][c].slice().sort(d3.ascending);
+          const q = stat(c), d = unit === 10 ? 1 : 3;
           I.tip.show(I.card({ title: c === "Base" ? "Base (w/o RL)" : `ProbScore · ${I.esc(BB[c].name)}`, sub: `${MODEL[k]} · normalized scores on the seven benchmarks`, rows: [
-            { k: "Median", v: f(d3.quantile(v, 0.5), 3), on: true }, { k: "Lowest", v: f(v[0], 3) }, { k: "Highest", v: f(v[v.length - 1], 3) }].concat(
+            { k: "Median", v: f(q.med, d), on: true }, { k: "Lowest", v: f(q.min, d) }, { k: "Highest", v: f(q.max, d) }].concat(
             c === "Base" ? [] : [{ k: "Mean <i>r</i> with the benchmarks", v: f(BB[c].meanR, 3) }]) }), ev);
         },
         move(ev) { I.tip.move(ev); }, leave() { g.classed("focusing", false); boxes.classed("on", false); I.tip.hide(); },
@@ -541,7 +547,7 @@
         const a = g.append("g");
         a.append("line").attr("x1", x(end[0]) - 7).attr("x2", x(hit) + 3).attr("y1", y(end[1])).attr("y2", y(end[1])).attr("stroke", INK).attr("stroke-width", 1.6);
         a.append("path").attr("d", `M${x(hit) + 9} ${y(end[1]) - 5}L${x(hit) + 1} ${y(end[1])}l8 5z`).attr("fill", INK);
-        a.append("text").attr("x", (x(end[0]) + x(hit)) / 2).attr("y", y(end[1]) - 8).attr("text-anchor", "middle").attr("font-size", 13.5).attr("font-weight", 700).attr("fill", INK).text(`${f(D[k].faster, 2)}× faster`);
+        halo(a.append("text").attr("x", (x(end[0]) + x(hit)) / 2 + 6).attr("y", y(end[1]) + 18).attr("text-anchor", "middle").attr("font-size", 13.5).attr("font-weight", 700).attr("fill", INK).text(`${f(D[k].faster, 2)}× faster`));
         pop(a, anim, 2300, 600);
       }
       const hitbox = g.append("rect").attr("x", m.l).attr("y", m.t).attr("width", L.pw - m.l - m.r).attr("height", ph - m.t).attr("fill", "transparent");
@@ -571,8 +577,8 @@
           .attr("transform", `rotate(${-e.angleDeg} ${x(e.cx)} ${y(e.cy)})`).attr("fill", col).attr("fill-opacity", 0.08).attr("stroke", si ? BLUE_D : "#6b7480").attr("stroke-width", 1.8);
         pop(el2, anim, 700 + si * 900, 600);
       });
-      g.append("text").attr("x", m.l + 8).attr("y", m.t + 16).attr("font-size", 13.5).attr("font-weight", 700).attr("fill", BLUE_D).text(`−${D[k].reduction}% variance`);
-      g.append("text").attr("x", L.pw - m.r - 6).attr("y", ph - 10).attr("text-anchor", "end").attr("font-size", 13).attr("font-weight", 700).attr("fill", INK).text(MODEL[k]);
+      halo(g.append("text").attr("x", m.l + 8).attr("y", m.t + 16).attr("font-size", 13.5).attr("font-weight", 700).attr("fill", BLUE_D).text(`−${D[k].reduction}% variance`));
+      halo(g.append("text").attr("x", L.pw - m.r - 6).attr("y", ph - 10).attr("text-anchor", "end").attr("font-size", 13).attr("font-weight", 700).attr("fill", INK).text(MODEL[k]));
     });
   });
 
@@ -587,7 +593,7 @@
       axisY(g, yr, m.l, W - m.r, { ticks: [0, rmax / 2, rmax], fmt: d3.format(".1f") }).selectAll("text.yt").attr("fill", BLUE_D);
       g.append("g").attr("class", "axis").selectAll("text").data([0, dmax / 2, dmax]).join("text").attr("x", W - m.r + 7).attr("y", (d) => yd(d) + 4).attr("fill", "#d9534f").text(d3.format(".1f"));
       axisX(g, x, ph, { ticks: 4, title: i === 2 ? "Training steps" : null });
-      g.append("text").attr("x", W - m.r - 8).attr("y", ph - 8).attr("text-anchor", "end").attr("font-size", 12.5).attr("font-weight", 700).attr("fill", INK).text(MODEL[k]);
+      halo(g.append("text").attr("x", W - m.r - 8).attr("y", ph - 8).attr("text-anchor", "end").attr("font-size", 12.5).attr("font-weight", 700).attr("fill", INK).text(MODEL[k]));
       const ln = (ys, sc) => d3.line().x((d, j) => x(S.steps[j])).y((d) => sc(d))(ys);
       drawLine(g.append("path").attr("data-s", "Training reward").attr("d", ln(S.reward, yr)).attr("fill", "none").attr("stroke", BLUE).attr("stroke-width", 2.8), anim, 1500, 200 + i * 200);
       drawLine(g.append("path").attr("data-s", "DreamSim diversity").attr("d", ln(S.diversity, yd)).attr("fill", "none").attr("stroke", CORAL).attr("stroke-width", 2.8), anim, 1500, 200 + i * 200);
@@ -623,21 +629,21 @@
     const H = ROWS.length * (3 / cols) * (ph + rowGap) + 8, { svg, W } = canvas(mount, H), pw = (W - lead - (cols - 1) * gapX) / cols;
     legend(el, [{ name: "with NormReg", color: BLUE }, { name: "without NormReg", color: CORAL }], (name) => focus(svg, name));
     ROWS.forEach(([rowName, D, endOf], ri) => TRIO.forEach((k, i) => {
-      const S = D[k], end = endOf(S), idx = ri * 3 + i;
+      const S = D[k], end = endOf(S), idx = ri * 3 + i, st = S.rhoSteps || S.steps;
       const ox = lead + (narrow ? 0 : i * (pw + gapX)), oy = (narrow ? idx : ri) * (ph + rowGap) + 6;
       const g = svg.append("g").attr("transform", `translate(${ox} ${oy})`), m = { l: 34, r: 40, t: 20 };
       const hi = d3.max(S.rho.plain.concat(S.rho.reg)), lo = Math.min(0.98, d3.min(S.rho.reg));
-      const x = d3.scaleLinear().domain([0, d3.max(S.steps)]).range([m.l, pw - m.r]), y = d3.scaleLinear().domain([lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.1]).range([ph, m.t]);
+      const x = d3.scaleLinear().domain([0, d3.max(st)]).range([m.l, pw - m.r]), y = d3.scaleLinear().domain([lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.1]).range([ph, m.t]);
       axisY(g, y, m.l, pw - m.r, { ticks: 3, fmt: d3.format(hi - lo < 0.5 ? ".2f" : ".1f"), title: null });
       if (i === 0 && !narrow) g.append("text").attr("class", "axis-title").attr("transform", `translate(${m.l - 30} ${(ph + m.t) / 2}) rotate(-90)`).attr("text-anchor", "middle").text("Norm ratio ρ");
       axisX(g, x, ph, { ticks: 3, title: (ri === ROWS.length - 1 && (narrow ? i === 2 : i === 1)) ? "Training steps" : null });
       g.append("text").attr("x", m.l + 2).attr("y", 11).attr("font-size", 13).attr("fill", INK).html(`<tspan font-weight="700">${rowName}</tspan><tspan fill="${MUTED}"> · ${MODEL[k]}</tspan>`);
-      const px = (j) => x(S.steps[j]), area = d3.area().x((d, j) => px(j)).y0((d, j) => y(S.rho.reg[j])).y1((d) => y(d));
+      const px = (j) => x(st[j]), area = d3.area().x((d, j) => px(j)).y0((d, j) => y(S.rho.reg[j])).y1((d) => y(d));
       pop(g.append("path").attr("d", area(S.rho.plain)).attr("fill", CORAL).attr("fill-opacity", 0.12), anim, 1400, 700);
       const ln = (v) => d3.line().x((d, j) => px(j)).y((d) => y(d))(v);
       drawLine(g.append("path").attr("data-s", "without NormReg").attr("d", ln(S.rho.plain)).attr("fill", "none").attr("stroke", CORAL).attr("stroke-width", 2.6).attr("stroke-linejoin", "round"), anim, 1300, 200 + i * 150);
       drawLine(g.append("path").attr("data-s", "with NormReg").attr("d", ln(S.rho.reg)).attr("fill", "none").attr("stroke", BLUE).attr("stroke-width", 2.6).attr("stroke-linejoin", "round"), anim, 1300, 200 + i * 150);
-      const last = S.steps.length - 1, lab = g.append("g").attr("font-size", 12.5).attr("font-weight", 700);
+      const last = st.length - 1, lab = g.append("g").attr("font-size", 12.5).attr("font-weight", 700);
       let ya = y(S.rho.plain[last]) + 4, yb = y(S.rho.reg[last]) + 4;
       if (yb - ya < 13) { const mid = (ya + yb) / 2; ya = mid - 6.5; yb = mid + 6.5; }
       lab.append("text").attr("x", pw - m.r + 5).attr("y", ya).attr("fill", "#d9534f").text(f(end.plain, 2));

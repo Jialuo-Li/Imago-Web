@@ -117,8 +117,8 @@
     const narrow = () => mount.clientWidth < 620;
     let svg, bars, mark, val, out;
     function draw() {
-      const N = narrow(), W = N ? 420 : 880, H = N ? 330 : 196;
-      const bx = N ? 60 : 478, by = N ? 286 : 150, bw = 21, gap = 7.5, hMax = 104, step = bw + gap;
+      const N = narrow(), W = N ? 420 : 880, H = N ? 348 : 196;
+      const bx = N ? 60 : 478, by = N ? 302 : 150, bw = 21, gap = 7.5, hMax = 104, step = bw + gap;
       const X = (s) => bx + (s - 1) * step + bw / 2;
       const inY = N ? 12 : 30, mid = inY + 34;
       const arrowH = (x0, x1, y) => `<path d="M${x0} ${y}H${x1 - 2}M${x1 - 7} ${y - 4.5}L${x1 - 1} ${y}l-6 4.5" fill="none" stroke="#9aa4b1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -134,7 +134,7 @@
         <rect x="${mx}" y="${my}" width="124" height="56" rx="10" fill="var(--c-reward-bg)" stroke="#e9c765" stroke-width="1.4"/>
         <text x="${mx + 62}" y="${my + 25}" text-anchor="middle" font-size="15" font-weight="700" fill="#17191c">Qwen3.5-9B</text>
         <text x="${mx + 62}" y="${my + 43}" text-anchor="middle" font-size="12.5" fill="#8a6100">frozen MLLM</text>
-        ${N ? arrowV(mx + 62, my + 62, by - hMax - 34) : arrowH(mx + 130, bx - 12, mid)}
+        ${N ? arrowV(mx + 62, my + 62, by - hMax - 70) : arrowH(mx + 130, bx - 12, mid)}
         <text x="${bx}" y="${by - hMax - 14}" font-size="13" fill="#5d646e"><tspan font-style="italic">p</tspan><tspan font-size="10" dy="3">θ</tspan><tspan dy="-3">(</tspan><tspan font-style="italic">s</tspan> | <tspan font-style="italic">x</tspan>, <tspan font-style="italic">c</tspan>, <tspan font-style="italic">q</tspan>)</text>
         <line x1="${bx - 6}" x2="${bx + 10 * step - gap + 6}" y1="${by}" y2="${by}" stroke="#c8cdd4"/>
         <g class="bars">${p.map((v, i) => `<rect x="${bx + i * step}" width="${bw}" y="${by}" height="0" rx="3" fill="${i + 1 === Math.round(E) ? "#f6c443" : "#fbdc86"}" data-h="${(v / 0.33 * hMax).toFixed(1)}"/>`).join("")}</g>
@@ -142,8 +142,8 @@
         <text x="${bx + 10 * step - gap + 12}" y="${by + 16}" font-size="12.5" fill="#8c939c">rating <tspan font-style="italic">s</tspan></text>
         <g class="mark" transform="translate(${X(1)} 0)"><path d="M0 ${by + 22}l5.5 8h-11z" fill="var(--blue-d)"/><line y1="${by - hMax - 4}" y2="${by + 22}" stroke="var(--blue-d)" stroke-width="1.4" stroke-dasharray="3 3"/>
           <text class="val" y="${by + 44}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--blue-d)">expected rating ${E.toFixed(1)}</text></g>
-        <g class="out" text-anchor="${N ? "end" : "middle"}"><text x="${N ? W - 6 : 826}" y="${N ? by - hMax + 6 : 84}" font-size="13" fill="#5d646e">reward</text>
-          <text x="${N ? W - 6 : 826}" y="${N ? by - hMax + 34 : 116}" font-family="var(--serif)" font-size="27" font-weight="600" fill="var(--blue-d)"><tspan font-style="italic">r</tspan><tspan font-size="15" dy="5">prob</tspan><tspan dy="-5"> = ${(E / 10).toFixed(2)}</tspan></text></g>
+        <g class="out" text-anchor="${N ? "end" : "middle"}"><text x="${N ? W - 6 : 826}" y="${N ? by - hMax - 46 : 84}" font-size="13" fill="#5d646e">reward</text>
+          <text x="${N ? W - 6 : 826}" y="${N ? by - hMax - 18 : 116}" font-family="var(--serif)" font-size="27" font-weight="600" fill="var(--blue-d)"><tspan font-style="italic">r</tspan><tspan font-size="15" dy="5">prob</tspan><tspan dy="-5"> = ${(E / 10).toFixed(2)}</tspan></text></g>
       </svg>`;
       svg = d3.select(mount).select("svg"); bars = svg.selectAll(".bars rect"); mark = svg.select(".mark"); val = svg.select(".val"); out = svg.select(".out");
       mark.datum({ X, by });
