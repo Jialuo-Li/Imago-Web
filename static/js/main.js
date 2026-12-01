@@ -180,10 +180,19 @@
     update();
   }
 
-  /* counts quoted in the text follow the data: <span data-n="models">26</span> */
+  /* numbers quoted in the text follow the data: <span data-n="models">26</span> keeps its text when the data lacks the value */
   function counts() {
-    const P = I.P || {};
-    const n = { models: P.nModels, baselines: P.nModels };
+    const P = I.P || {}, n = { models: P.nModels, baselines: P.nModels };
+    const two = (v) => (+v).toFixed(2), range = (a, f = two) => `${f(Math.min(...a))} to ${f(Math.max(...a))}`;
+    try {
+      const B = P.benchmarks, of = (reg) => B.filter((b) => b.regime === reg).map((b) => b.mean);
+      n.shortRange = range(of("short")); n.longRange = range(of("long"));
+      const rb = P.prefEval.rbar;
+      n.pickR = two(rb.PickScore); n.otherR = range(Object.keys(rb).filter((k) => k !== "PickScore").map((k) => rb[k]));
+      n.fastRange = range(Object.values(P.tree.speedup).map((v) => v.faster), (v) => `${two(v)}×`);
+      const rows = P.main.groups.flatMap((g) => g.rows), mean = (name) => rows.find((r) => r.name === name).v[P.main.cols.indexOf("mean")];
+      n.sota6 = mean("Imago-6B").toFixed(1); n.sota8 = mean("Imago-8B").toFixed(1); n.nb2gap = (mean("Nano-Banana 2") - mean("Imago-8B")).toFixed(1);
+    } catch (e) { /* keep the text as written */ }
     document.querySelectorAll("[data-n]").forEach((el) => { if (n[el.dataset.n] != null) el.textContent = n[el.dataset.n]; });
   }
 

@@ -22,12 +22,12 @@
     return { svg: d3.select(mount).append("svg").attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`), W, H };
   }
   const T = (sel, ms, delay = 0) => sel.transition().delay(I.dur(delay)).duration(I.dur(ms));
-  function axisY(svg, y, x0, x1, { ticks = 5, fmt = null, title = null } = {}) {
+  function axisY(svg, y, x0, x1, { ticks = 5, fmt = null, title = null, off = 34 } = {}) {
     const g = svg.append("g").attr("class", "axis");
     const tk = Array.isArray(ticks) ? ticks : y.ticks(ticks), fm = fmt || y.tickFormat(Array.isArray(ticks) ? ticks.length : ticks);
     g.append("g").attr("class", "grid").selectAll("line").data(tk).join("line").attr("x1", x0).attr("x2", x1).attr("y1", (d) => y(d) + 0.5).attr("y2", (d) => y(d) + 0.5);
     g.selectAll("text.yt").data(tk).join("text").attr("class", "yt").attr("x", x0 - 8).attr("y", (d) => y(d) + 4).attr("text-anchor", "end").text(fm);
-    if (title) g.append("text").attr("class", "axis-title").attr("transform", `translate(${x0 - 34} ${(y.range()[0] + y.range()[1]) / 2}) rotate(-90)`).attr("text-anchor", "middle").text(title);
+    if (title) g.append("text").attr("class", "axis-title").attr("transform", `translate(${x0 - off} ${(y.range()[0] + y.range()[1]) / 2}) rotate(-90)`).attr("text-anchor", "middle").text(title);
     return g;
   }
   function axisX(svg, x, y0, { ticks = 5, fmt = null, title = null, x0 = null, x1 = null } = {}) {
@@ -347,11 +347,11 @@
     const y0 = Math.floor(d3.min(all) / 5) * 5, y1 = Math.ceil(d3.max(all) / 5) * 5;
     legend(el, rewards.map((rw) => ({ name: rw, color: RCOL[rw], dot: true })), (name) => focus(svg, name));
     keys.forEach((k, pi) => {
-      const ox = (pi % cols) * (pw + gapX), oy = Math.floor(pi / cols) * (ph + 62), m = { l: 44, r: 4, t: 26 };
+      const ox = (pi % cols) * (pw + gapX), oy = Math.floor(pi / cols) * (ph + 62), m = { l: 54, r: 4, t: 26 };
       const g = svg.append("g").attr("transform", `translate(${ox} ${oy})`);
       panelTitle(g, m.l, 14, MODEL[k]);
       const y = d3.scaleLinear().domain([y0, y1]).range([ph, m.t]), bw = (pw - m.l - m.r) / cats.length, xc = (i) => m.l + bw * (i + 0.5);
-      axisY(g, y, m.l, pw - m.r, { ticks: 5, fmt: (d) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d) + "%", title: pi % cols === 0 ? "Change over base" : null });
+      axisY(g, y, m.l, pw - m.r, { ticks: 5, fmt: (d) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d) + "%", title: pi % cols === 0 ? "Change over base" : null, off: 44 });
       g.append("line").attr("x1", m.l).attr("x2", pw - m.r).attr("y1", y(0) + 0.5).attr("y2", y(0) + 0.5).attr("stroke", "#8c939c");
       g.append("line").attr("x1", m.l + bw * 7).attr("x2", m.l + bw * 7).attr("y1", m.t).attr("y2", ph + 34).attr("stroke", "#c8cdd4").attr("stroke-dasharray", "3 3");
       benchAxis(g, xc, ph, bw, { short: true });
@@ -455,11 +455,11 @@
     const ph = 210, H = (ph + 44) * (2 / cols) - 6, { svg, W } = canvas(mount, H), gapX = 34, pw = (W - (cols - 1) * gapX) / cols;
     legend(el, order.map((d) => ({ name: d, color: DC[d], dot: true })), (name) => focus(svg, name));
     keys.forEach((k, pi) => {
-      const g = svg.append("g").attr("transform", `translate(${(pi % cols) * (pw + gapX)} ${Math.floor(pi / cols) * (ph + 44)})`), m = { l: 44, r: 4, t: 26 };
+      const g = svg.append("g").attr("transform", `translate(${(pi % cols) * (pw + gapX)} ${Math.floor(pi / cols) * (ph + 44)})`), m = { l: 54, r: 4, t: 26 };
       const all = order.flatMap((d) => D[k][d]), y = d3.scaleLinear().domain([Math.min(0, Math.floor(d3.min(all))), Math.ceil(d3.max(all) + 0.5)]).range([ph, m.t]);
       const C = D.categories, bw = (pw - m.l - m.r) / C.length, xc = (i) => m.l + bw * (i + 0.5), w = Math.min(15, (bw - 14) / order.length);
       panelTitle(g, m.l, 14, MODEL[k]);
-      axisY(g, y, m.l, pw - m.r, { ticks: 5, fmt: (d) => (d > 0 ? "+" : "") + d + "%", title: pi % cols === 0 ? "Gain over base" : null });
+      axisY(g, y, m.l, pw - m.r, { ticks: 5, fmt: (d) => (d > 0 ? "+" : "") + d + "%", title: pi % cols === 0 ? "Gain over base" : null, off: 44 });
       g.append("line").attr("x1", m.l).attr("x2", pw - m.r).attr("y1", y(0) + 0.5).attr("y2", y(0) + 0.5).attr("stroke", "#8c939c");
       g.append("line").attr("x1", m.l + bw * (C.length - 1)).attr("x2", m.l + bw * (C.length - 1)).attr("y1", m.t).attr("y2", ph + 24).attr("stroke", "#c8cdd4").attr("stroke-dasharray", "3 3");
       C.forEach((c, i) => g.append("text").attr("x", xc(i)).attr("y", ph + 19).attr("text-anchor", "middle").attr("font-size", 13).attr("font-weight", c === "Overall" ? 700 : 400).attr("fill", c === "Overall" ? INK : MUTED).text(c));
@@ -525,11 +525,11 @@
     const D = P.tree.speedup, ph = 190, L = trio(mount, ph, { bottom: 46 });
     legend(el, [{ name: "Tree sampling", color: BLUE }, { name: "Independent sampling", color: PALE }], (name) => focus(L.svg, name));
     TRIO.forEach((k, i) => {
-      const [ox, oy] = L.at(i), g = L.svg.append("g").attr("transform", `translate(${ox} ${oy})`), m = { l: 42, r: 8, t: 12 };
+      const [ox, oy] = L.at(i), g = L.svg.append("g").attr("transform", `translate(${ox} ${oy})`), m = { l: 54, r: 8, t: 12 };
       const ind = D[k].independent, tr = D[k].tree, all = ind.concat(tr);
       const x = d3.scaleLinear().domain([0, d3.max(all, (d) => d[0]) * 1.04]).range([m.l, L.pw - m.r]).nice(4);
       const y = d3.scaleLinear().domain([Math.floor(d3.min(all, (d) => d[1]) - 0.6), Math.ceil(d3.max(all, (d) => d[1]) + 0.8)]).range([ph, m.t]);
-      axisY(g, y, m.l, L.pw - m.r, { ticks: 4, fmt: (d) => `+${d}%`, title: i % L.cols === 0 ? "Mean relative gain" : null });
+      axisY(g, y, m.l, L.pw - m.r, { ticks: 4, fmt: (d) => `+${d}%`, title: i % L.cols === 0 ? "Mean relative gain" : null, off: 44 });
       axisX(g, x, ph, { ticks: 4, title: i >= 3 - L.cols || L.cols === 3 ? (L.cols === 3 && i !== 1 ? null : "GPU hours") : null });
       g.append("text").attr("x", L.pw - m.r - 6).attr("y", ph - 10).attr("text-anchor", "end").attr("font-size", 13).attr("font-weight", 700).attr("fill", INK).text(MODEL[k]);
       const line = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));

@@ -216,7 +216,7 @@
           });
         }
         const n = S.tree ? G * T - (G - 1) * M : G * T;
-        g += `<text class="cnt" data-n="${n}" data-tree="${S.tree ? 1 : 0}" x="${x0 + pw / 2}" y="${y0 + ph + 20}" text-anchor="middle" font-size="13.5" fill="#5d646e"><tspan class="num" font-weight="700" fill="#17191c">${n}</tspan> denoising steps</text>`;
+        g += `<text class="cnt" data-total="${n}" data-tree="${S.tree ? 1 : 0}" x="${x0 + pw / 2}" y="${y0 + ph + 20}" text-anchor="middle" font-size="13.5" fill="#5d646e"><tspan class="num" font-weight="700" fill="#17191c">${n}</tspan> denoising steps</text>`;
         return `<g class="scheme">${g}</g>`;
       };
       mount.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Independent sampling denoises each candidate separately; tree sampling shares a prefix and then branches; diverse sampling perturbs early steps; the two combine.">

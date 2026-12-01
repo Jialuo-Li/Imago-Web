@@ -109,10 +109,10 @@
       <div class="fig-tools"><button class="replay" type="button"></button></div>
     </div>
     <div class="chart"></div>
-    <figcaption><b>Long-prompt benchmarks leave the most headroom.</b> Mean normalized score of <span data-n="models">26</span> T2I models against mean prompt length; bubble area reflects the number of prompts.</figcaption>
+    <figcaption><b>Long-prompt benchmarks leave the most headroom.</b> Across <span data-n="models">26</span> T2I models, mean normalized scores range from <span data-n="shortRange">0.73 to 0.80</span> on short-prompt benchmarks and from <span data-n="longRange">0.59 to 0.68</span> on long-prompt ones. Bubble area reflects the number of prompts.</figcaption>
   </figure>
 
-  <p>For visual appeal, learned preference models are the usual metric. But if the evaluator correlates with the RL reward, it favors models tuned on that objective and can mask reward hacking. Among four preference models, PickScore correlates least with the others, so we report PickScore on the 200 DrawBench prompts.</p>
+  <p>For visual appeal, learned preference models are the usual metric. But if the evaluator correlates with the RL reward, it favors models tuned on that objective and can mask reward hacking. Among four preference models, PickScore correlates least with the others (mean <i>r</i> of <span data-n="pickR">0.54</span>, against <span data-n="otherR">0.60 to 0.69</span>), so we report PickScore on the 200 DrawBench prompts.</p>
 
   <figure id="fig-pref" data-fig="prefEval">
     <div class="fig-head">
@@ -293,7 +293,7 @@
     </div>
     <div class="legend"></div>
     <div class="chart"></div>
-    <figcaption><b>Tree sampling reaches the final score of independent sampling 1.69× to 5.38× faster.</b> Mean relative gain over the base model across the seven benchmarks against GPU hours for rollout and policy update; arrows mark where tree sampling first reaches the final score of independent sampling.</figcaption>
+    <figcaption><b>Tree sampling reaches the final score of independent sampling <span data-n="fastRange">1.69× to 5.38×</span> faster.</b> Mean relative gain over the base model across the seven benchmarks against GPU hours for rollout and policy update; arrows mark where tree sampling first reaches the final score of independent sampling.</figcaption>
   </figure>
 
   <figure id="fig-gradvar" data-fig="gradvar">
@@ -376,7 +376,7 @@
 
   <div class="recipe" id="recipe"></div>
 
-  <p>We compare <i>Imago</i> with <span data-n="baselines">26</span> T2I baselines: proprietary systems, unified multimodal models, and open-source diffusion and flow-matching models. <i>Imago</i> improves over its base model at every scale, most in the medium- and long-prompt regimes, and preserves or improves PickScore. <i>Imago</i>-6B and <i>Imago</i>-8B surpass every open-source baseline in overall compositional mean, and <i>Imago</i>-8B trails the proprietary Nano-Banana 2 by only 0.4 points.</p>
+  <p>We compare <i>Imago</i> with <span data-n="baselines">26</span> T2I baselines: proprietary systems, unified multimodal models, and open-source diffusion and flow-matching models. <i>Imago</i> improves over its base model at every scale, most in the medium- and long-prompt regimes, and preserves or improves PickScore. <i>Imago</i>-6B and <i>Imago</i>-8B surpass every open-source baseline in overall compositional mean, at <span data-n="sota6">85.3</span> and <span data-n="sota8">87.7</span>, and <i>Imago</i>-8B trails the proprietary Nano-Banana 2 by only <span data-n="nb2gap">0.4</span> points.</p>
 
   <figure id="tab-main" data-fig="mainTable" class="is-table">
     <div class="fig-head">
