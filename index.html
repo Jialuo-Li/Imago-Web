@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Imago: Maturing Visual Generation with Reinforcement Learning</title>
+  <meta name="description" content="Imago is a reinforcement-learning post-training recipe for compositional text-to-image generation: a zero-shot ProbScore reward, a balanced scene-graph prompt corpus, and a short-to-long training schedule.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Imago: Maturing Visual Generation with Reinforcement Learning">
+  <meta property="og:description" content="A zero-shot ProbScore reward, a balanced scene-graph prompt corpus, and a short-to-long schedule turn FLUX.2-Klein-Base-4B and Z-Image into Imago-4B and Imago-6B.">
+  <link rel="icon" href="static/img/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="static/fonts/LibertinusSerif-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="static/fonts/LibertinusSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="static/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="static/css/site.css">
+</head>
+<body>
+
+<!-- contents: on wide screens a side list whose dots fill in as you read; below that, a sticky tab bar -->
+<nav class="toc" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <span class="prog"></span>
+    <li><a href="#top">Overview</a></li>
+    <li><a href="#evaluation">Evaluation</a></li>
+    <li><a href="#reward">Reward</a></li>
+    <li><a href="#corpus">Prompt corpus</a></li>
+    <li><a href="#imago"><i>Imago</i></a></li>
+    <li><a href="#citation">BibTeX</a></li>
+  </ol>
+</nav>
+
+<main class="page">
+
+<!-- ===================================================================== header -->
+<header class="hero" id="top">
+  <h1><span class="emblem" aria-hidden="true"></span><span class="name">Imago</span>:<span class="sub">Maturing Visual Generation with Reinforcement Learning</span></h1>
+  <div class="authors" id="authors"></div>
+  <div class="affil" id="affil"></div>
+  <nav class="links" id="links" aria-label="Paper links"></nav>
+</header>
+
+<nav class="tabs" aria-label="Sections">
+  <ol>
+    <li><a href="#top">Overview</a></li>
+    <li><a href="#evaluation">Evaluation</a></li>
+    <li><a href="#reward">Reward</a></li>
+    <li><a href="#corpus">Corpus</a></li>
+    <li><a href="#imago"><i>Imago</i></a></li>
+    <li><a href="#citation">BibTeX</a></li>
+  </ol>
+</nav>
+
+<!-- ===================================================================== teaser -->
+<figure class="teaser" id="fig-teaser" data-fig="teaser">
+  <div class="fig-head">
+    <h4 class="fig-title"><span class="fn"></span>Compositional score versus model size</h4>
+    <div class="fig-tools"><button class="replay" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.2 4.45A3.7 3.7 0 1 1 6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7.6 2.6L5.2 .85v3.5z" fill="currentColor"/></svg>Replay</button></div>
+  </div>
+  <div class="chart"></div>
+  <figcaption><b>Reinforcement learning lifts compact generators above much larger ones.</b> Each panel is one compositional benchmark of <a class="ref" data-ref="tab-main"></a>, with the open-weight models placed by size and the two proprietary models, whose sizes are undisclosed, drawn as lines. <i>Imago</i> post-training raises FLUX.2-Klein-Base-4B and Z-Image without changing their architectures.</figcaption>
+</figure>
+
+<!-- ===================================================================== summary -->
+<section class="summary" aria-label="Summary">
+  <p class="lead">Modern text-to-image generators already possess vast generative capacity, yet under compositional pressure they omit entities, mis-bind attributes, and break spatial relations. Reinforcement learning (RL) is the natural mechanism to mature this capacity, but it has been studied mostly through optimization algorithms, leaving the <b>reward signal</b> and the <b>prompt corpus</b> underexplored. We first build an evaluation suite that does not saturate, then study both variables under one fixed RL setup, and combine the findings into <i>Imago</i>, a post-training recipe that turns FLUX.2-Klein-Base-4B and Z-Image into <i>Imago</i>-4B and <i>Imago</i>-6B.</p>
+  <p class="findings-label">What we find</p>
+  <ol class="findings">
+    <li data-icon="evaluate"><b>Long prompts keep the benchmarks informative.</b> Across seven compositional benchmarks with prompts from about 9 to 539 words, the mean score of 19 models falls from 0.70–0.77 on short prompts to 0.55–0.62 on long ones. PickScore, the preference model least correlated with the others, measures visual appeal. <a class="jump" href="#evaluation">Evaluation&nbsp;↓</a></li>
+    <li data-icon="reward"><b>A small MLLM's probability-weighted score is the best reward.</b> Zero-shot ProbScore, the 1–10 rating of Qwen3.5-9B weighted by its next-token probabilities, tracks all seven benchmarks (Pearson <i>r</i> = 0.97–0.99), holds across MLLM families, and trains the best models without the reward hacking of preference-trained rewards. Larger reward backbones do not help. <a class="jump" href="#reward">Reward&nbsp;↓</a></li>
+    <li data-icon="corpus"><b>The prompt corpus shapes what RL teaches.</b> Prompts that balance entities, attributes, and relations give the strongest overall gains. Short and long prompts help in complementary ways; mixing them uniformly does not reliably combine the two, while training on short prompts first and long prompts second does. <a class="jump" href="#corpus">Prompt corpus&nbsp;↓</a></li>
+    <li data-icon="image"><b><i>Imago</i> leads its size class and rivals far larger models.</b> <i>Imago</i>-4B and <i>Imago</i>-6B score highest in their size classes on all five compositional benchmarks while raising PickScore, and <i>Imago</i>-6B surpasses the 32B FLUX.2-dev on medium and long prompts. <a class="jump" href="#imago"><i>Imago</i>&nbsp;↓</a></li>
+  </ol>
+  <p class="epigraph">Designing the reward signal and the training environment is as essential to effective reinforcement learning as refining the optimization algorithm.</p>
+</section>
+
+<!-- ===================================================================== evaluation -->
+<section class="sec" id="evaluation" data-icon="evaluate">
+  <p class="kicker"><span>How should RL recipes be evaluated?</span></p>
+  <h2>Evaluating compositional capability and visual appeal</h2>
+  <p>We evaluate models along two dimensions: <em>compositional capability</em>, how faithfully an image follows its prompt, and <em>visual appeal</em>, its overall perceptual quality. Widely used compositional benchmarks such as GenEval and DPG-Bench rely on short prompts like “a red dog” and have begun to saturate on modern models.</p>
+
+  <h3>Seven benchmarks across three prompt lengths</h3>
+  <p>We select seven benchmarks and group them by mean prompt length: short (under 100 words), medium (100 to 300 words), and long (over 300 words), with Kimi-K2.6 as the MLLM judge throughout. Evaluating 19 text-to-image models shows that the suite avoids saturation: mean normalized scores range from 0.70 to 0.77 on short-prompt benchmarks and from 0.55 to 0.62 on long-prompt ones (<a class="ref" data-ref="fig-bench"></a>).</p>
+
+  <figure id="fig-bench" data-fig="benchmarks">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>Seven compositional benchmarks by prompt length</h4>
+      <div class="fig-tools"><button class="replay" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.2 4.45A3.7 3.7 0 1 1 6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7.6 2.6L5.2 .85v3.5z" fill="currentColor"/></svg>Replay</button></div>
+    </div>
+    <div class="chart"></div>
+    <figcaption><b>Long-prompt benchmarks leave the most headroom.</b> Each bubble is a benchmark, placed by its mean prompt length (log scale) and the mean score of 19 models, normalized to [0, 1]; bubble area reflects the number of prompts. Dashed lines separate the short, medium, and long regimes.</figcaption>
+  </figure>
+
+  <h3>A visual-appeal evaluator independent of the others</h3>
+  <p>Learned preference models are the usual measure of visual appeal. If the evaluator correlates with the model used as the RL reward, however, it favors models tuned on that same objective and can mask reward hacking. We score the outputs of the 19 models on all seven benchmarks with four preference models and correlate them pairwise over the pooled samples. PickScore is the least correlated with the others (<i>r̄</i> = 0.51, against 0.62–0.69 for the rest), so we use it to measure visual appeal. Because preference evaluators remain sensitive to text alignment, we apply it to DrawBench prompts, whose concise descriptions modern models reliably satisfy, to isolate visual appeal from compositional failures.</p>
+
+  <figure id="fig-pref" data-fig="prefEval">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>How much four preference evaluators agree</h4>
+      <div class="fig-tools"><button class="replay" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.2 4.45A3.7 3.7 0 1 1 6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7.6 2.6L5.2 .85v3.5z" fill="currentColor"/></svg>Replay</button></div>
+    </div>
+    <div class="chart"></div>
+    <figcaption><b>PickScore is the least redundant preference evaluator.</b> Each diagonal panel shows where one evaluator rates samples highly, in a shared two-dimensional PCA projection of the four evaluators' scores; each lower panel overlays two evaluators and gives their Pearson correlation <i>r</i>. The bars give each evaluator's mean correlation with the other three (<i>r̄</i>).</figcaption>
+  </figure>
+</section>
+
+<!-- ===================================================================== reward -->
+<section class="sec" id="reward" data-icon="reward">
+  <p class="kicker"><span>Which reward should guide RL?</span></p>
+  <h2>A zero-shot ProbScore outperforms preference-trained rewards</h2>
+  <p>A reward must first track the target, and a good evaluator is not necessarily a good training signal. We therefore examine candidate rewards from both sides: as evaluators, by how closely they track the compositional benchmarks, and as RL rewards, by the models they train. Finally, we ask whether a larger reward backbone helps.</p>
+
+  <h3>As an evaluator: does it track compositional capability?</h3>
+  <p>For each benchmark, we correlate a reward's mean score with the benchmark score across the 19 models. We compare four preference-trained rewards (HPSv3, PickScore, ImageReward, and UnifiedReward) with two zero-shot ones: CLIPScore and our <b>ProbScore</b>. Given an image <i>x</i>, a prompt <i>c</i>, and the template <i>q</i> below, ProbScore asks Qwen3.5-9B to rate their alignment from 1 to 10 and, rather than sampling one integer, takes the score weighted by the model's next-token distribution, in a single forward pass:</p>
+  <div class="math" data-tex="r_{\mathrm{prob}}(x,c)=\frac{1}{10}\sum_{s=1}^{10} s\,p_\theta(s\mid x,c,q),">r_prob(x, c) = (1/10) Σ s · p(s | x, c, q)</div>
+  <p>where <i>p</i><sub>θ</sub>(<i>s</i> | <i>x</i>, <i>c</i>, <i>q</i>) is the next-token probability of the score token <i>s</i>, normalized over the ten scores. UnifiedReward shares ProbScore's Qwen3.5-9B backbone and differs only in preference tuning, so this pair isolates the effect of that tuning.</p>
+
+  <div class="template">
+    <div class="t-head">ProbScore prompt template</div>
+    <div class="t-body"><span class="role">System</span>You are an expert image evaluator. Please assess how accurately the provided image matches the text prompt. Apply maximum strictness. Score the alignment on a scale from 1 to 10, where 1 means completely mismatched and 10 means perfectly matched. Output your response strictly in the following JSON format: <code>{"score": &lt;integer_between_1_and_10&gt;}</code><br><span class="role">User</span><code>&lt;image&gt;</code> <code>Text Prompt: "&lt;prompt&gt;"</code></div>
+  </div>
+
+  <figure id="fig-align" data-fig="rewardAlign">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>How closely six candidate rewards track the benchmarks</h4>
+      <div class="fig-tools"><button class="replay" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.2 4.45A3.7 3.7 0 1 1 6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7.6 2.6L5.2 .85v3.5z" fill="currentColor"/></svg>Replay</button></div>
+    </div>
+    <div class="legend"></div>
+    <div class="chart"></div>
+    <figcaption><b>ProbScore tracks every benchmark, and its correlation holds as prompts grow longer.</b> Top: the 19 models on each benchmark, by min–max normalized reward (x) and benchmark score (y), with a linear fit per reward. Bottom: the Pearson correlation between each reward and the benchmark score across the 19 models. Benchmarks are ordered by mean prompt length.</figcaption>
+  </figure>
+
+  <p>ProbScore correlates best with all seven benchmarks (<i>r</i> = 0.97–0.99) and keeps that correlation as prompts grow longer, whereas the other rewards degrade (<a class="ref" data-ref="fig-align"></a>). Preference tuning costs alignment: UnifiedReward trails ProbScore on every benchmark despite sharing its backbone, which suggests that preference fine-tuning biases a model toward broad perceptual preferences and weakens its ability to verify compositional constraints.</p>
+  <p>The high correlations are not specific to Qwen3.5. Substituting Qwen3.5-9B with Gemma-4-E4B-it or GLM-5.3-Flash under identical settings keeps the correlation at <i>r</i> ≥ 0.96 on all seven benchmarks, again holding as prompts lengthen (<a class="ref" data-ref="fig-variants"></a>). ProbScore's effectiveness thus stems from its probability-weighted rubric formulation rather than from a particular MLLM family.</p>
+
+  <figure id="fig-variants" data-fig="rewardVariants">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>ProbScore with MLLM backbones from three families</h4>
+      <div class="fig-tools"><button class="replay" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.2 4.45A3.7 3.7 0 1 1 6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7.6 2.6L5.2 .85v3.5z" fill="currentColor"/></svg>Replay</button></div>
+    </div>
+    <div class="legend"></div>
+    <div class="chart"></div>
+    <figcaption><b>The correlation holds across MLLM families.</b> ProbScore instantiated with Qwen3.5-9B, Gemma-4-E4B-it, and GLM-5.3-Flash under identical evaluation settings. Panels as in <a class="ref" data-ref="fig-align"></a>, with the correlation axis zoomed to 0.955–1.</figcaption>
+  </figure>
+
+  <h3>As a training signal: does a better evaluator train a better model?</h3>
+  <p>We next use four of these rewards for RL and hold everything else fixed: DiffusionNFT fine-tunes FLUX.2-Klein-Base-4B for 500 steps and Z-Image for 300 steps, with neither classifier-free guidance (CFG) nor KL regularization during training; at evaluation, each model uses its backbone's standard guidance configuration. ProbScore trains the best model on all seven benchmarks for both base models (<a class="ref" data-ref="tab-reward"></a>), mirroring its correlations: the reward that tracks the benchmarks better also trains the better model.</p>
+
+  <figure id="tab-reward" data-fig="rewardTable" class="is-table">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>RL with each candidate reward</h4>
+    </div>
+    <div class="table-wrap"></div>
+    <figcaption><b>ProbScore trains the best model on every benchmark.</b> Compositional scores on each benchmark's native scale for the base models and their RL fine-tunes, all trained on the same corpus under a shared protocol; the last column is PickScore (×100) on DrawBench. Bold marks the best value per column within each base model.</figcaption>
+  </figure>
+
+  <p>ProbScore also keeps visual appeal on par with the preference-trained rewards. Those rewards are prone to reward hacking instead: HPSv3, for example, adds subjects the prompt never asked for to raise its aesthetic score (<a class="ref" data-ref="fig-hack"></a>). We attribute part of ProbScore's quality gain to training without CFG: because it scores unguided samples, the T2I model must produce images clear enough for the MLLM to recognize and reward their semantic alignment.</p>
+
+  <figure id="fig-hack" data-fig="rewardHacking">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>The same prompts after RL with each reward</h4>
+      <div class="fig-tools"><span class="hint">Click an image to enlarge</span></div>
+    </div>
+    <div class="imgrid"></div>
+    <figcaption><b>Preference-trained rewards can hack visual appeal; ProbScore keeps to the prompt.</b> HPSv3 adds an unprompted person to the empty street in the bottom row, while ProbScore preserves prompt fidelity and still improves overall visual quality.</figcaption>
+  </figure>
+
+  <p><b>Probability-weighted rubric scoring versus prompt likelihood.</b> SpectraReward is another training-free reward that extracts continuous probabilities from a frozen MLLM: it measures the log-likelihood of reconstructing the prompt from the image. For a prompt <i>c</i> = (<i>c</i><sub>1</sub>, …, <i>c<sub>L</sub></i>) of <i>L</i> tokens, the two rewards are</p>
+  <div class="math" data-tex="r_{\mathrm{prob}}(x,c)=\frac{1}{10}\sum_{s=1}^{10} s\,p_\theta(s\mid x,c,q),\qquad\qquad r_{\mathrm{SR}}(x,c)=\frac{1}{L}\sum_{l=1}^{L}\log p_\theta(c_l\mid x,c_{<l})." data-tex-narrow="\begin{gathered}r_{\mathrm{prob}}(x,c)=\frac{1}{10}\sum_{s=1}^{10} s\,p_\theta(s\mid x,c,q),\\[6pt] r_{\mathrm{SR}}(x,c)=\frac{1}{L}\sum_{l=1}^{L}\log p_\theta(c_l\mid x,c_{<l}).\end{gathered}">r_prob(x, c) = (1/10) Σ s · p(s | x, c, q);  r_SR(x, c) = (1/L) Σ log p(c_l | x, c_&lt;l)</div>
+  <p>Both give a deterministic, continuous signal in a single forward pass, but ProbScore rates holistic alignment while SpectraReward averages token log-likelihoods under teacher forcing. With the same frozen Qwen3.5-9B, ProbScore outperforms SpectraReward in all three prompt-length regimes on both base models, by the widest margin on long prompts (<a class="ref" data-ref="fig-spectra"></a>). Averaged over hundreds of tokens, an omitted entity or a broken spatial relation changes only a small part of the likelihood, which is dominated by non-compositional syntax and function words, whereas ProbScore penalizes a missing element regardless of prompt length.</p>
+
+  <figure id="fig-spectra" data-fig="spectra">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>ProbScore versus SpectraReward across prompt lengths</h4>
+      <div class="fig-tools"><button class="replay" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.2 4.45A3.7 3.7 0 1 1 6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7.6 2.6L5.2 .85v3.5z" fill="currentColor"/></svg>Replay</button></div>
+    </div>
+    <div class="legend">
+      <span class="li"><span class="sw" style="color:var(--series-blue);border-top-width:3.5px"></span>ProbScore</span>
+      <span class="li"><span class="sw" style="color:#73cbd6"></span>SpectraReward</span>
+    </div>
+    <div class="panels"></div>
+    <figcaption><b>ProbScore leads in every regime, most on long prompts.</b> Mean relative gain over the base model in each prompt-length regime. Both rewards use the same frozen Qwen3.5-9B under identical optimization settings.</figcaption>
+  </figure>
+
+  <h3>Does a larger reward model help?</h3>
+  <p>Under the same settings, we vary ProbScore's backbone: Qwen3.5 at 4B, 9B, and 27B, plus Gemma-4-31B and GLM-5.3-Flash (320B total, 18B active parameters). All five backbones, from 4B to 320B parameters, improve both base models by comparable margins and cluster within a narrow band, without a monotonic scaling trend (<a class="ref" data-ref="fig-scale"></a>). Within Qwen3.5, scaling from 4B and 9B to 27B yields similar results, and neither Gemma-4-31B nor GLM-5.3-Flash improves systematically over the 9B backbone despite a much higher inference cost. Benchmark correlation does not grow with size either: all five backbones reach a mean <i>r</i> between 0.974 and 0.987, and the 4B backbone already reaches 0.983, matching or exceeding larger ones on benchmarks such as TIIF-Bench and LPD-Bench.</p>
+
+  <figure id="fig-scale" data-fig="scaling">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>Compositional performance across ProbScore backbones</h4>
+      <div class="fig-tools"><button class="replay" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.2 4.45A3.7 3.7 0 1 1 6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7.6 2.6L5.2 .85v3.5z" fill="currentColor"/></svg>Replay</button></div>
+    </div>
+    <div class="panels"></div>
+    <figcaption><b>A larger reward model does not train a better model.</b> Normalized scores on the seven benchmarks before RL (Base) and after RL with each ProbScore backbone, labeled by parameter count; boxes span the quartiles and whiskers the full range. The numbers below the axis give each backbone's mean Pearson correlation with the benchmarks across 19 models.</figcaption>
+  </figure>
+
+  <aside class="insight">
+    <p><b>Offline correlation predicts optimization efficacy.</b> Benchmark correlation reliably forecasts downstream training outcomes. Evaluating this alignment directly identifies effective rewards, eliminating the cost of exploratory training sweeps across candidate signals.</p>
+    <p><b>Small pretrained MLLMs can provide robust zero-shot rewards.</b> ProbScore on a small frozen MLLM improves composition across prompt lengths without compromising visual appeal, avoiding preference reward hacking and the token dilution inherent to prompt likelihood.</p>
+  </aside>
+</section>
+
+<!-- ===================================================================== corpus -->
+<section class="sec" id="corpus" data-icon="corpus">
+  <p class="kicker"><span>What prompts should RL train on?</span></p>
+  <h2>The prompt corpus is the RL environment</h2>
+  <p>In RL for text-to-image generation, the prompt corpus defines what the generator explores, yet existing pipelines draw prompts from heterogeneous, uncontrolled pools. We construct controlled corpora that vary in prompt design and prompt length, and isolate how each affects the trained model.</p>
+
+  <h3>Building controlled prompt environments</h3>
+  <p>Following scene-graph representations, we decompose prompts into <span class="sg entity">entities</span> (objects present), <span class="sg attribute">attributes</span> (verifiable visual properties), and <span class="sg relation">relations</span> (spatial, physical, or structural interactions). We leave out holistic modifiers such as style and mood, which lack grounded visual referents, so that failures stem from composition rather than stylistic ambiguity. The corpus is built in two phases: we curate short prompts into <i>Imago</i>-Short, then expand each one into four longer prompts with Qwen3.5-27B, each following a different design.</p>
+
+  <figure id="fig-designs" data-fig="designs">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>From a short seed to four long designs</h4>
+    </div>
+    <div class="pipeline">
+      <div class="pipe-step"><div class="n" data-count="3" data-suffix="M">3M</div><div class="l">Fine-T2I prompts, 30 words on average</div></div>
+      <div class="pipe-step"><div class="n" data-count="200" data-suffix="K">200K</div><div class="l">unique prompts after similarity-aware deduplication</div></div>
+      <div class="pipe-step out"><div class="n" data-count="150" data-suffix="K">150K</div><div class="l"><i>Imago</i>-Short, after filtering fragmented or ambiguous prompts</div></div>
+      <div class="pipe-step"><div class="n">×4<small>~200 words</small></div><div class="l">expansions of each prompt, one per design</div></div>
+    </div>
+    <div class="designs-mount"></div>
+    <figcaption><b>Each design concentrates on a different primitive.</b> A seed prompt from <i>Imago</i>-Short and its four long expansions, abridged ([…]) as in the paper, with entities, attributes, and relations highlighted. The balanced design spreads its detail across all three. Images are synthesized by Nano-Banana for visualization.</figcaption>
+  </figure>
+
+  <h3>Effects of prompt design and prompt length</h3>
+  <p>We fine-tune both base models on each design with ProbScore, using the same RL setup as in the reward comparison. The balanced design delivers the most consistent gains on both base models (<a class="ref" data-ref="fig-design-gain"></a>). We attribute this to its symmetry: spreading detail evenly across entities, attributes, and relations encourages the model to acquire these skills jointly rather than favoring one axis. We adopt the balanced corpus as <b><i>Imago</i>-Long</b>.</p>
+
+  <figure id="fig-design-gain" data-fig="designGain">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>Relative gain by prompt design</h4>
+      <div class="fig-tools"><button class="replay" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.2 4.45A3.7 3.7 0 1 1 6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7.6 2.6L5.2 .85v3.5z" fill="currentColor"/></svg>Replay</button></div>
+    </div>
+    <div class="legend"></div>
+    <div class="panels"></div>
+    <figcaption><b>Balanced prompts give the most consistent gains.</b> Relative gain (%) over the base model for each prompt design, with benchmarks ordered by mean prompt length. Single-axis designs occasionally lead on individual benchmarks, but the balanced design is the most consistent across both base models.</figcaption>
+  </figure>
+
+  <p>Prompt length matters as well. Trained on <i>Imago</i>-Short, the models are stronger on concise benchmarks that emphasize direct attribute binding, such as TIIF-Bench; trained on <i>Imago</i>-Long, they excel on the detailed prompts of LongBench-T2I. Training on a single length regime cannot improve benchmarks of all lengths uniformly.</p>
+
+  <h3>Sequential training: from short binding to long composition</h3>
+  <p>To let one model inherit the strengths of both corpora, we compare two schedules with the same number of training steps. <b>Joint</b> training samples uniformly from both corpora throughout; <b>sequential</b> training uses <i>Imago</i>-Short for the first half of the steps and then switches to <i>Imago</i>-Long. Joint mixing does not reliably match the better single-corpus run on each benchmark. Sequential training achieves the highest LongBench-T2I score on both base models, surpassing training on <i>Imago</i>-Long alone, while remaining competitive on short prompts (<a class="ref" data-ref="fig-schedule"></a>).</p>
+
+  <figure id="fig-schedule" data-fig="schedule">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>Relative gain versus prompt length under joint and sequential training</h4>
+      <div class="fig-tools"><button class="replay" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.2 4.45A3.7 3.7 0 1 1 6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7.6 2.6L5.2 .85v3.5z" fill="currentColor"/></svg>Replay</button></div>
+    </div>
+    <div class="legend"></div>
+    <div class="panels sched"></div>
+    <figcaption><b>Training on short prompts first, then long ones, resolves the trade-off.</b> Relative gain (%) over the base model against each benchmark's mean prompt length. Top: joint training, which mixes the two corpora, does not reliably match the better single-corpus run (dashed). Bottom: sequential training preserves short-prompt accuracy and surpasses <i>Imago</i>-Long alone on LongBench-T2I. Every run uses the same number of steps.</figcaption>
+  </figure>
+
+  <p>We attribute this to conflicting demands across prompt lengths. Short prompts require accurate local attribute binding, whereas detailed prompts require coordinating many objects and their relations; optimizing for both at once pulls the model in incompatible directions. Training on <i>Imago</i>-Short first establishes local binding, on which the <i>Imago</i>-Long phase then builds to compose dense, multi-relation scenes.</p>
+
+  <aside class="insight">
+    <p>The prompt corpus defines the RL environment for text-to-image generation. Among prompt designs, balancing entities, attributes, and relations yields the strongest overall performance. Across prompt lengths, a short-to-long sequential schedule avoids the optimization conflicts of joint mixing, maintaining performance on concise prompts while unlocking long-prompt composition beyond dedicated long-prompt training.</p>
+  </aside>
+</section>
+
+<!-- ===================================================================== imago -->
+<section class="sec" id="imago" data-icon="image">
+  <p class="kicker"><span>What does the combined recipe achieve?</span></p>
+  <h2><i>Imago</i>: an online RL recipe for compositional generation</h2>
+  <p><i>Imago</i> combines these findings without modifying the generator's architecture. ProbScore from Qwen3.5-9B is the only reward; prompts follow the sequential schedule from <i>Imago</i>-Short to <i>Imago</i>-Long; and DiffusionNFT optimizes LoRA adapters without CFG or KL regularization. Applied to FLUX.2-Klein-Base-4B and Z-Image, it produces <i>Imago</i>-4B and <i>Imago</i>-6B.</p>
+
+  <figure id="fig-recipe" data-fig="recipe" class="recipe">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>One training step of <i>Imago</i></h4>
+      <div class="fig-tools"><button class="replay" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.2 4.45A3.7 3.7 0 1 1 6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M7.6 2.6L5.2 .85v3.5z" fill="currentColor"/></svg>Replay</button></div>
+    </div>
+    <div class="chart"></div>
+    <figcaption><b>One DiffusionNFT step with ProbScore.</b> The EMA policy π<sup>old</sup> samples <i>G</i> = 12 images for a prompt without guidance; ProbScore scores them, and the scores, standardized within the group, give each image an optimality reward <i>r<sub>k</sub></i>. Each image is noised along the forward process, and the trained velocity <i>v</i><sub>θ</sub> and the EMA velocity <i>v</i><sup>old</sup> form the implicit positive and negative velocities <i>v</i><span class="ss"><span>+</span><span>θ</span></span> and <i>v</i><span class="ss"><span>−</span><span>θ</span></span>, regressed toward <i>v</i> = ε − <i>x</i><span class="ss"><span><i>k</i></span><span>0</span></span> with weights <i>r<sub>k</sub></i> and 1 − <i>r<sub>k</sub></i>. Halfway through training, the prompts switch from <i>Imago</i>-Short to <i>Imago</i>-Long and the optimizer states and EMA weights are reset. Scores are illustrative, and the loss's per-residual normalization is omitted.</figcaption>
+  </figure>
+
+  <p>We compare <i>Imago</i> with 19 competitive models: proprietary systems, unified multimodal models, and diffusion and flow-matching models (<a class="ref" data-ref="tab-main"></a>). <i>Imago</i>-4B and <i>Imago</i>-6B achieve the highest scores across all five compositional benchmarks within their size classes, and both raise PickScore over their base models. Z-Image-Turbo, an RL-fine-tuned variant of Z-Image, also raises PickScore but drops on every compositional benchmark, showing that preference optimization can compromise prompt adherence, whereas <i>Imago</i> improves composition and visual quality together.</p>
+
+  <figure id="tab-main" data-fig="mainTable" class="is-table">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>Comparison with competitive text-to-image models</h4>
+    </div>
+    <div class="table-wrap"></div>
+    <figcaption><b><i>Imago</i> leads its size class on every benchmark and raises PickScore.</b> Five compositional benchmarks on their native scales and PickScore (×100) on DrawBench. Bold marks the best score within each category; <i>Imago</i> rows are highlighted.</figcaption>
+  </figure>
+
+  <p>Beyond its size class, <i>Imago</i>-6B achieves the strongest medium- and long-prompt performance among open-weight models, outperforming the far larger FLUX.2-dev (32B) and rivaling the proprietary Nano-Banana. It also achieves the best SpatialGenEval score of all models. A structured RL post-training recipe can thus deliver compositional gains that previously required scaling model parameters.</p>
+
+  <figure id="fig-comp" data-fig="compositional">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>Compositional fidelity across prompt lengths</h4>
+      <div class="fig-tools"><span class="hint">Click an image to enlarge</span></div>
+    </div>
+    <div class="comp-mount"></div>
+    <figcaption><b><i>Imago</i> corrects the base models' compositional errors.</b> Each row pairs prompt excerpts with the outputs of the base models and of <i>Imago</i>. Red boxes highlight the discrepancies, including missing objects, attribute-binding errors, and text-layout mistakes, that <i>Imago</i> corrects.</figcaption>
+  </figure>
+
+  <figure id="fig-appeal4b" data-fig="appeal" data-model="4b">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>Visual appeal: <i>Imago</i>-4B and FLUX.2-Klein-Base-4B</h4>
+      <div class="fig-tools"><span class="hint">Click an image to enlarge</span></div>
+    </div>
+    <div class="mosaic-mount"></div>
+    <figcaption><b><i>Imago</i>-4B improves visual appeal without changing the style.</b> Across portraits, watercolor landscapes, textured paintings, 3D character renders, and atmospheric lighting scenes, <i>Imago</i>-4B improves textural details, lighting coherence, and surface definition. Images are laid out as in the paper; click one to compare it with its pair.</figcaption>
+  </figure>
+
+  <figure id="fig-appeal6b" data-fig="appeal" data-model="6b">
+    <div class="fig-head">
+      <h4 class="fig-title"><span class="fn"></span>Visual appeal: <i>Imago</i>-6B and Z-Image</h4>
+      <div class="fig-tools"><span class="hint">Click an image to enlarge</span></div>
+    </div>
+    <div class="mosaic-mount"></div>
+    <figcaption><b><i>Imago</i>-6B sharpens geometry, materials, and edges.</b> Across stylized illustrations, papercraft, nature photography, and graphic compositions, <i>Imago</i>-6B improves geometric definition, material realism, and edge clarity relative to Z-Image.</figcaption>
+  </figure>
+</section>
+
+<!-- ===================================================================== citation -->
+<section class="sec" id="citation" data-icon="quote">
+  <p class="kicker"><span>Cite</span></p>
+  <h2>BibTeX</h2>
+  <div class="bib"><pre id="bibtex"></pre><button class="copy" type="button">Copy</button></div>
+</section>
+
+<footer class="foot">
+  <i>Imago</i>: Maturing Visual Generation with Reinforcement Learning · <span id="foot-affil"></span>
+</footer>
+
+</main>
+
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Image comparison">
+  <div class="lb-inner">
+    <div class="lb-head"><span class="lb-title"></span><button class="lb-close" type="button" aria-label="Close"></button></div>
+    <div class="lb-grid"></div>
+    <p class="lb-note"></p>
+  </div>
+</div>
+
+<script src="static/vendor/d3.min.js"></script>
+<script src="static/vendor/katex/katex.min.js"></script>
+<script src="static/data/paper-data.js"></script>
+<script src="static/data/site.js"></script>
+<script src="static/js/core.js"></script>
+<script src="static/js/icons.js"></script>
+<script src="static/js/charts.js"></script>
+<script src="static/js/tables.js"></script>
+<script src="static/js/visuals.js"></script>
+<script src="static/js/recipe.js"></script>
+<script src="static/js/main.js"></script>
+</body>
+</html>
