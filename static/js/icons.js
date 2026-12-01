@@ -21,7 +21,12 @@
     link: S('<path d="M10.2 13.8a4.2 4.2 0 0 0 6 0l2.9-2.9a4.2 4.2 0 0 0-6-6l-1 1"/><path d="M13.8 10.2a4.2 4.2 0 0 0-6 0l-2.9 2.9a4.2 4.2 0 0 0 6 6l1-1"/>'),
     pause: S('<path d="M9 6.5v11M15 6.5v11"/>'),
     chat: S('<path d="M20 14.6a2.2 2.2 0 0 1-2.2 2.2H9.4L5 20.3V6.2A2.2 2.2 0 0 1 7.2 4h10.6A2.2 2.2 0 0 1 20 6.2z"/><path d="M8.6 8.7h6.8M8.6 12.2h4.6"/>'),
-    // sections: an evaluation gauge, a reward target, a scene graph (entities, attributes, relations), an image
+    replay: S('<path d="M18.4 8.9A7.4 7.4 0 1 1 12 5.2"/><path d="M15.2 5.2L10.4 1.7v7z" fill="currentColor" stroke="none"/>'),
+    arrowr: S('<path d="M4 12h15M13.5 6.5L19 12l-5.5 5.5"/>'),
+    lock: S('<rect x="5.5" y="10.5" width="13" height="10" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
+    // stages of the RL loop: an evaluation gauge, a reward target, a scene graph (entities, attributes, relations),
+    // a branching rollout, an image
+    sampling: S('<circle cx="5" cy="12" r="2"/><path d="M7 12h10.4M10.6 12c3.2 0 3.2-6 6.8-6M10.6 12c3.2 0 3.2 6 6.8 6"/><circle cx="19.2" cy="6" r="1.5"/><circle cx="19.2" cy="12" r="1.5"/><circle cx="19.2" cy="18" r="1.5"/>'),
     evaluate: S('<path d="M4 16.5a8 8 0 0 1 16 0"/><path d="M12 8.5v1.4M6.6 10.8l1 1M17.4 10.8l-1 1"/><path d="M12 16.5l3.4-3.9"/><circle cx="12" cy="16.5" r="1.2" fill="currentColor"/><path d="M5.5 20h13"/>'),
     reward: S('<circle cx="11" cy="13" r="7.5"/><circle cx="11" cy="13" r="3.7"/><path d="M11 13l8.2-8.2M16.4 4.8h2.8v2.8"/>'),
     corpus: S('<circle cx="12" cy="6.2" r="2.5"/><circle cx="6.2" cy="17.4" r="2.5"/><circle cx="17.8" cy="17.4" r="2.5"/><path d="M10.9 8.4l-3.6 6.8M13.1 8.4l3.6 6.8M8.7 17.4h6.6"/>'),
@@ -59,6 +64,8 @@
     return `<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="${u}"><circle cx="32" cy="32" r="29.5"/></clipPath></defs>
       <g clip-path="url(#${u})">${MARK}</g><circle cx="32" cy="32" r="29.5" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.6"/></svg>`;
   };
+  /* the icon of each stage of the RL loop (sections, findings, the loop diagram, the recipe) */
+  I.stageIcon = { eval: "evaluate", reward: "reward", corpus: "corpus", sampling: "sampling", recipe: "image", fixed: "lock", cite: "quote" };
   I.icon = (name, cls) => {
     const s = name === "emblem" ? emblem() : ICONS[name] || "";
     return cls ? s.replace("<svg ", `<svg class="${cls}" `) : s;

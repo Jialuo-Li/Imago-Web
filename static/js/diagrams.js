@@ -1,0 +1,290 @@
+/* Diagrams: the RL loop, ProbScore in one forward pass, the four rollout schemes, the DAVE block.
+   They explain a mechanism rather than plot data, so they carry no paper numbers except where stated; a small
+   landscape (I.scene) stands for a generated image in all of them. Each builds once when it scrolls into view. */
+(function () {
+  "use strict";
+  const I = window.Imago;
+  const PROMPT = "Two pine trees left of a lake, with the sun on the right.";
+
+  /* ---------------------------------------------------------------- a generated image, in miniature */
+  const PAL = [
+    { sky: "#cfe8ff", sun: "#ffc94d", lake: "#7db8f2", land: "#bfe3b4", tree: "#2f7d57" },   // day
+    { sky: "#ffd9c7", sun: "#ff8a5c", lake: "#f2a48a", land: "#f6cfa6", tree: "#8a4a3c" },   // sunset
+    { sky: "#ddd3ff", sun: "#fff1b8", lake: "#a99cf0", land: "#cdbff5", tree: "#4b3a94" },   // dusk
+    { sky: "#c9f1e4", sun: "#fff3a6", lake: "#6fcdb3", land: "#b6e6c9", tree: "#1f7a63" },   // mint
+  ];
+  const sceneBody = ({ trees = 2, side = "left", sun = "right", pal = 0, lake = "right" } = {}) => {
+    const c = PAL[pal % PAL.length], tx = side === "left" ? [9, 17] : [24.5, 32.5];
+    const tree = (x, h) => `<path d="M${x} ${31 - h}l4.6 ${h}h-9.2z" fill="${c.tree}"/>`;
+    return `<rect width="40" height="40" fill="${c.sky}"/>` +
+      (sun ? `<circle cx="${sun === "right" ? 31 : 9}" cy="9" r="4.4" fill="${c.sun}"/>` : "") +
+      `<rect y="28" width="40" height="12" fill="${c.land}"/><ellipse cx="${lake === "right" ? 27.5 : 12.5}" cy="33.6" rx="10.5" ry="4.2" fill="${c.lake}"/>` +
+      tx.slice(0, trees).map((x, i) => tree(x, i ? 13 : 16)).join("");
+  };
+  I.scene = (o, size = 40) => `<svg viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true">${sceneBody(o)}</svg>`;
+  /* the same, placed inside another SVG, with rounded corners */
+  let clips = 0;
+  const sceneAt = (x, y, size, o, cls = "") => {
+    const id = `sc-${++clips}`;
+    return `<g class="${cls}" transform="translate(${x} ${y}) scale(${size / 40})"><clipPath id="${id}"><rect width="40" height="40" rx="6"/></clipPath><g clip-path="url(#${id})">${sceneBody(o)}</g></g>`;
+  };
+  /* Gaussian noise, in miniature */
+  const noiseAt = (x, y, size, seed) => {
+    let s = seed * 7919 + 13;
+    const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const C = ["#8f9bb3", "#c3a4e0", "#7fb7e6", "#f2b880", "#9ad0a8", "#e58d99", "#dfe4ea", "#5d6b82", "#f3d77c"];
+    const n = 6, u = size / n, id = `nz-${++clips}`;
+    let cells = "";
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) cells += `<rect x="${(i * u).toFixed(2)}" y="${(j * u).toFixed(2)}" width="${(u + 0.3).toFixed(2)}" height="${(u + 0.3).toFixed(2)}" fill="${C[Math.floor(r() * C.length)]}"/>`;
+    return `<g transform="translate(${x} ${y})"><clipPath id="${id}"><rect width="${size}" height="${size}" rx="${size * 0.16}"/></clipPath><g clip-path="url(#${id})">${cells}</g></g>`;
+  };
+  const tspans = (lines, x, dy = 15) => lines.map((t, i) => `<tspan x="${x}" dy="${i ? dy : 0}">${I.esc(t)}</tspan>`).join("");
+  /* run a build sequence; a newer run (Replay) cancels the older one */
+  const runner = () => {
+    let run = 0;
+    return (steps) => {
+      const me = ++run;
+      return (async () => { for (const step of steps) { if (me !== run) return; await step(); } })();
+    };
+  };
+
+  /* ---------------------------------------------------------------- one iteration of online RL (the paper's overview) */
+  I.register("loop", (el) => {
+    const mount = el.querySelector(".loop-mount");
+    const cands = [{}, { sun: "left" }, { trees: 1, side: "right" }, { sun: null }];
+    const scores = [["0.9", "#f6c443"], ["0.6", "#fbdc86"], ["0.3", "#fdf1cd"], ["0.5", "#fce5a3"]];
+    const arrow = `<span class="sarrow"><svg viewBox="0 0 14 10"><path d="M0 5h11M7.5 1.5L11.5 5l-4 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+    const stage = (st, href, title, body, foot) => {
+      const tag = href ? "a" : "div";
+      return `<${tag} class="stage" data-stage="${st}"${href ? ` href="${href}"` : ""}>
+        <div class="st-head">${I.icon(I.stageIcon[st])}<span>${title}</span></div>
+        <div class="st-body">${body}</div>
+        <div class="st-foot"><span>${foot}</span>${href ? I.icon("down") : ""}</div></${tag}>`;
+    };
+    mount.innerHTML = `<div class="loop">
+      ${stage("corpus", "#corpus", "Training corpus", `<div class="pcards"><i></i><i></i><span>${I.esc(PROMPT)}</span></div>`, "Which prompts?")}
+      ${stage("sampling", "#sampling", "Rollout sampling", `<div class="roll"><div class="mbox t2i">T2I<br>model</div>${arrow}<div class="grid2">${cands.map((c) => I.scene(c, 38)).join("")}</div></div>`, "How to sample?")}
+      ${stage("reward", "#reward", "Reward signal", `<div class="score"><div class="mbox">reward<br>model</div>${arrow}<div class="grid2">${scores.map(([v, bg]) => `<b style="background:${bg}">${v}</b>`).join("")}</div></div>`, "Which reward?")}
+      ${stage("fixed", null, "RL objective", `<div class="mbox obj">${I.icon("lock")}DiffusionNFT</div>`, "Fixed in this work")}
+      <div class="ret"><svg><path class="rp" fill="none" stroke="#aab2bd" stroke-width="1.6" stroke-linejoin="round"/><path class="rh" fill="#aab2bd"/><text text-anchor="middle">update</text></svg></div>
+    </div>`;
+    const loop = mount.querySelector(".loop"), stages = [...loop.querySelectorAll(".stage")];
+    const ret = loop.querySelector(".ret"), rp = ret.querySelector(".rp"), rh = ret.querySelector(".rh"), rt = ret.querySelector("text");
+    const t2i = loop.querySelector(".t2i");
+    /* the update arrow: from the objective back to the T2I model */
+    function layout() {
+      const L = loop.getBoundingClientRect(), R = ret.getBoundingClientRect();
+      if (!R.height) return;
+      const a = stages[3].getBoundingClientRect(), b = stages[1].getBoundingClientRect();
+      const x1 = a.left + a.width / 2 - L.left, x0 = b.left + b.width / 2 - L.left, y0 = a.bottom - R.top, y = y0 + 24;
+      ret.querySelector("svg").setAttribute("viewBox", `0 0 ${L.width} ${R.height}`);
+      rp.setAttribute("d", `M${x1} ${y0 + 2}V${y - 8}Q${x1} ${y} ${x1 - 8} ${y}H${x0 + 8}Q${x0} ${y} ${x0} ${y - 8}V${y0 + 9}`);
+      rh.setAttribute("d", `M${x0} ${y0 + 2}l5 8.5h-10z`);
+      rt.setAttribute("x", (x0 + x1) / 2); rt.setAttribute("y", y + 17);
+      const len = rp.getTotalLength();
+      rp.style.strokeDasharray = len; rp.dataset.len = len;
+    }
+    const seq = runner();
+    function show(final) {
+      loop.classList.toggle("building", !final);
+      loop.querySelectorAll(".in").forEach((n) => n.classList.remove("in"));
+      rp.style.transition = "none"; rp.style.strokeDashoffset = final ? 0 : rp.dataset.len || 0;
+      rh.style.opacity = rt.style.opacity = final ? 1 : 0;
+      t2i.classList.remove("flash");
+    }
+    function play() {
+      layout(); show(false);
+      const on = (n) => () => { n.classList.add("in"); return I.sleep(170); };
+      const tiles = (k) => [...stages[k].querySelectorAll(".grid2 > *")].map(on);
+      return seq([
+        () => I.sleep(120), on(stages[0]), on(loop.querySelector(".pcards span")), () => I.sleep(260),
+        on(stages[1]), ...tiles(1), () => I.sleep(200),
+        on(stages[2]), ...tiles(2), () => I.sleep(200),
+        on(stages[3]), () => I.sleep(260),
+        () => { rp.style.transition = `stroke-dashoffset ${I.dur(900)}ms ease`; rp.style.strokeDashoffset = 0; return I.sleep(900); },
+        () => { rh.style.opacity = rt.style.opacity = 1; t2i.classList.add("flash"); return I.sleep(900); },
+        () => { t2i.classList.remove("flash"); loop.classList.remove("building"); },
+      ]);
+    }
+    return { render() { layout(); show(true); }, play, resize() { layout(); } };
+  });
+
+  /* ---------------------------------------------------------------- ProbScore: the expected rating of one forward pass */
+  I.register("probscore", (el) => {
+    const mount = el.querySelector(".diagram");
+    const p = [0.0, 0.01, 0.01, 0.02, 0.04, 0.08, 0.16, 0.33, 0.27, 0.08];          // illustrative p(s), s = 1..10
+    const E = p.reduce((a, v, i) => a + v * (i + 1), 0);
+    const narrow = () => mount.clientWidth < 620;
+    let svg, bars, mark, val, out;
+    function draw() {
+      const N = narrow(), W = N ? 420 : 880, H = N ? 330 : 196;
+      const bx = N ? 60 : 478, by = N ? 286 : 150, bw = 21, gap = 7.5, hMax = 104, step = bw + gap;
+      const X = (s) => bx + (s - 1) * step + bw / 2;
+      const inY = N ? 12 : 30, mid = inY + 34;
+      const arrowH = (x0, x1, y) => `<path d="M${x0} ${y}H${x1 - 2}M${x1 - 7} ${y - 4.5}L${x1 - 1} ${y}l-6 4.5" fill="none" stroke="#9aa4b1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const arrowV = (x, y0, y1) => `<path d="M${x} ${y0}V${y1 - 2}M${x - 4.5} ${y1 - 7}L${x} ${y1 - 1}l4.5 -6" fill="none" stroke="#9aa4b1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const mx = N ? 276 : 316, my = N ? inY + 6 : inY + 6;
+      mount.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ProbScore: an MLLM rates the alignment of an image and a prompt from 1 to 10; the reward is the expected rating under its next-token distribution">
+        ${sceneAt(4, inY, 68, {})}
+        <text x="38" y="${inY + 86}" text-anchor="middle" fill="#5d646e" font-size="13">image <tspan font-style="italic">x</tspan></text>
+        <rect x="84" y="${inY}" width="158" height="68" rx="9" fill="#fff" stroke="#e58d99" stroke-width="1.3"/>
+        <text y="${inY + 23}" font-family="var(--serif)" font-style="italic" font-size="14.5" fill="#33383f" text-anchor="middle">${tspans(["Two pine trees left of", "a lake, with the sun", "on the right."], 163, 17)}</text>
+        <text x="163" y="${inY + 86}" text-anchor="middle" fill="#5d646e" font-size="13">prompt <tspan font-style="italic">c</tspan></text>
+        ${arrowH(250, mx - 6, mid)}
+        <rect x="${mx}" y="${my}" width="124" height="56" rx="10" fill="var(--c-reward-bg)" stroke="#e9c765" stroke-width="1.4"/>
+        <text x="${mx + 62}" y="${my + 25}" text-anchor="middle" font-size="15" font-weight="700" fill="#17191c">Qwen3.5-9B</text>
+        <text x="${mx + 62}" y="${my + 43}" text-anchor="middle" font-size="12.5" fill="#8a6100">frozen MLLM</text>
+        ${N ? arrowV(mx + 62, my + 62, by - hMax - 34) : arrowH(mx + 130, bx - 12, mid)}
+        <text x="${bx}" y="${by - hMax - 14}" font-size="13" fill="#5d646e"><tspan font-style="italic">p</tspan><tspan font-size="10" dy="3">θ</tspan><tspan dy="-3">(</tspan><tspan font-style="italic">s</tspan> | <tspan font-style="italic">x</tspan>, <tspan font-style="italic">c</tspan>, <tspan font-style="italic">q</tspan>)</text>
+        <line x1="${bx - 6}" x2="${bx + 10 * step - gap + 6}" y1="${by}" y2="${by}" stroke="#c8cdd4"/>
+        <g class="bars">${p.map((v, i) => `<rect x="${bx + i * step}" width="${bw}" y="${by}" height="0" rx="3" fill="${i + 1 === Math.round(E) ? "#f6c443" : "#fbdc86"}" data-h="${(v / 0.33 * hMax).toFixed(1)}"/>`).join("")}</g>
+        <g font-size="12.5" fill="#5d646e" text-anchor="middle">${p.map((_, i) => `<text x="${X(i + 1)}" y="${by + 16}">${i + 1}</text>`).join("")}</g>
+        <text x="${bx + 10 * step - gap + 12}" y="${by + 16}" font-size="12.5" fill="#8c939c">rating <tspan font-style="italic">s</tspan></text>
+        <g class="mark" transform="translate(${X(1)} 0)"><path d="M0 ${by + 22}l5.5 8h-11z" fill="var(--blue-d)"/><line y1="${by - hMax - 4}" y2="${by + 22}" stroke="var(--blue-d)" stroke-width="1.4" stroke-dasharray="3 3"/>
+          <text class="val" y="${by + 44}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--blue-d)">expected rating ${E.toFixed(1)}</text></g>
+        <g class="out" text-anchor="${N ? "end" : "middle"}"><text x="${N ? W - 6 : 826}" y="${N ? by - hMax + 6 : 84}" font-size="13" fill="#5d646e">reward</text>
+          <text x="${N ? W - 6 : 826}" y="${N ? by - hMax + 34 : 116}" font-family="var(--serif)" font-size="27" font-weight="600" fill="var(--blue-d)"><tspan font-style="italic">r</tspan><tspan font-size="15" dy="5">prob</tspan><tspan dy="-5"> = ${(E / 10).toFixed(2)}</tspan></text></g>
+      </svg>`;
+      svg = d3.select(mount).select("svg"); bars = svg.selectAll(".bars rect"); mark = svg.select(".mark"); val = svg.select(".val"); out = svg.select(".out");
+      mark.datum({ X, by });
+    }
+    function settle(animate) {
+      const { X, by } = mark.datum();
+      svg.interrupt(); bars.interrupt(); mark.interrupt(); out.interrupt();
+      if (!animate) {
+        bars.attr("height", function () { return +this.dataset.h; }).attr("y", function () { return by - this.dataset.h; });
+        mark.attr("transform", `translate(${X(E)} 0)`).attr("opacity", 1); out.attr("opacity", 1);
+        return;
+      }
+      bars.attr("height", 0).attr("y", by).transition().delay((_, i) => I.dur(250 + i * 90)).duration(I.dur(520)).ease(d3.easeCubicOut)
+        .attr("height", function () { return +this.dataset.h; }).attr("y", function () { return by - this.dataset.h; });
+      out.attr("opacity", 0);
+      mark.attr("opacity", 0).attr("transform", `translate(${X(1)} 0)`).transition().delay(I.dur(1500)).duration(I.dur(250)).attr("opacity", 1)
+        .transition().duration(I.dur(1100)).ease(d3.easeCubicInOut)
+        .attrTween("transform", () => (t) => { const s = 1 + (E - 1) * t; val.text(`expected rating ${s.toFixed(1)}`); return `translate(${X(s)} 0)`; });
+      out.transition().delay(I.dur(2950)).duration(I.dur(500)).attr("opacity", 1);
+    }
+    return { render() { draw(); settle(false); }, play() { draw(); settle(true); } };
+  });
+
+  /* ---------------------------------------------------------------- four ways to roll out a group of candidates */
+  I.register("sampling", (el) => {
+    const mount = el.querySelector(".diagram");
+    const DOT = "#8b96a6", BLUE = "#3b82f6", AMBER = "#f2a41f";
+    const SCHEMES = [
+      { title: "Independent sampling", tree: false, dave: false, edge: "#d5dae1", fill: "#e6e9ed",
+        out: [{}, {}, { trees: 1 }, { sun: null }] },
+      { title: "Tree sampling", tree: true, dave: false, edge: "#a9d2fb", fill: "#c7e3ff",
+        out: [{}, { sun: null }, {}, { trees: 1 }] },
+      { title: "Diverse sampling", tree: false, dave: true, edge: "#f3d587", fill: "#ffe6a6",
+        out: [{ pal: 1 }, { pal: 3, side: "right", lake: "left", sun: "left" }, { pal: 2, trees: 1, sun: "left" }, { pal: 0, side: "right", lake: "left" }] },
+      { title: "Tree + diverse", tree: true, dave: true, edge: "#bcd3f0", fill: "url(#sm-both)",
+        out: [{ pal: 1 }, { pal: 1, side: "right", lake: "left" }, { pal: 1, trees: 1, sun: "left" }, { pal: 1, sun: "left" }] },
+    ];
+    const G = 4, T = 6, M = 3;                                   // candidates, denoising steps, shared steps (as drawn)
+    let svg;
+    function draw() {
+      const narrow = mount.clientWidth < 620, cols = narrow ? 2 : 4;
+      const pw = 205, ph = 204, gx = 20, gy = 44, top = 30;
+      const W = cols * pw + (cols - 1) * gx, H = top + (4 / cols) * (ph + gy) - 8;
+      const mark = (x, y, k, dave, color) => (dave
+        ? `<path class="mk" data-k="${k}" transform="translate(${x} ${y})" d="M0 -5.6L5.6 0 0 5.6 -5.6 0z" fill="${AMBER}"/>`
+        : `<circle class="mk" data-k="${k}" cx="${x}" cy="${y}" r="3.7" fill="${color}"/>`);
+      const panel = (S, i) => {
+        const x0 = (i % cols) * (pw + gx), y0 = top + Math.floor(i / cols) * (ph + gy);
+        const rows = [0, 1, 2, 3].map((r) => y0 + 62 + r * 38), yc = (rows[1] + rows[2]) / 2;
+        const xs = [0, 1, 2, 3, 4, 5].map((k) => x0 + 52 + k * 20.6), tileX = x0 + pw - 40, line = S.tree ? BLUE : "#c3cad3";
+        let g = `<rect x="${x0 + 0.75}" y="${y0 + 0.75}" width="${pw - 1.5}" height="${ph - 1.5}" rx="14" fill="#fff" stroke="${S.edge}" stroke-width="1.5"/>
+          <rect x="${x0 + 12}" y="${y0 + 11}" width="${pw - 24}" height="25" rx="12.5" fill="${S.fill}"/>
+          <text x="${x0 + pw / 2}" y="${y0 + 28.5}" text-anchor="middle" font-size="14" font-weight="700" fill="#17191c">${S.title}</text>`;
+        if (S.tree) {
+          const pre = [0, 1, 2].map((k) => x0 + 51 + k * 16.5), suf = [0, 1, 2].map((k) => x0 + 121 + k * 16.5), fork = pre[M - 1] + 9;
+          g += noiseAt(x0 + 12, yc - 13, 26, 3 + i) +
+            `<path d="M${x0 + 40} ${yc}H${fork}" stroke="${line}" stroke-width="3.2" stroke-linecap="round" opacity=".5"/>` +
+            `<text x="${(x0 + 40 + fork) / 2}" y="${yc + 20}" text-anchor="middle" font-size="11.5" fill="#5d646e">shared prefix</text>`;
+          for (let k = 0; k < M; k++) g += mark(pre[k], yc, k, S.dave, BLUE);
+          rows.forEach((y, r) => {
+            g += `<path d="M${fork} ${yc}C${fork + 15} ${yc} ${suf[0] - 21} ${y} ${suf[0] - 7} ${y}H${tileX - 6}" fill="none" stroke="${line}" stroke-width="1.6" opacity=".5"/>`;
+            for (let k = M; k < T; k++) g += mark(suf[k - M], y, k, false, BLUE);
+            g += sceneAt(tileX, y - 14, 28, S.out[r], "res");
+          });
+        } else {
+          rows.forEach((y, r) => {
+            g += noiseAt(x0 + 12, y - 12, 24, 11 + i * 5 + r) + `<path d="M${x0 + 41} ${y}H${tileX - 6}" stroke="${line}" stroke-width="1.6"/>`;
+            for (let k = 0; k < T; k++) g += mark(xs[k], y, k, S.dave && k < M, DOT);
+            g += sceneAt(tileX, y - 14, 28, S.out[r], "res");
+          });
+        }
+        const n = S.tree ? G * T - (G - 1) * M : G * T;
+        g += `<text class="cnt" data-n="${n}" data-tree="${S.tree ? 1 : 0}" x="${x0 + pw / 2}" y="${y0 + ph + 20}" text-anchor="middle" font-size="13.5" fill="#5d646e"><tspan class="num" font-weight="700" fill="#17191c">${n}</tspan> denoising steps</text>`;
+        return `<g class="scheme">${g}</g>`;
+      };
+      mount.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Independent sampling denoises each candidate separately; tree sampling shares a prefix and then branches; diverse sampling perturbs early steps; the two combine.">
+        <defs><linearGradient id="sm-both" x1="0" x2="1"><stop offset="0" stop-color="#c7e3ff"/><stop offset="1" stop-color="#ffe6a6"/></linearGradient></defs>
+        <g font-size="13.5" fill="#33383f"><circle cx="${W / 2 - 150}" cy="11" r="3.7" fill="${DOT}"/><text x="${W / 2 - 140}" y="15.5">denoising step</text>
+          <path transform="translate(${W / 2 + 22} 11)" d="M0 -5.6L5.6 0 0 5.6 -5.6 0z" fill="${AMBER}"/><text x="${W / 2 + 33}" y="15.5">perturbed step</text></g>
+        ${SCHEMES.map(panel).join("")}</svg>`;
+      svg = d3.select(mount).select("svg");
+    }
+    const seq = runner();
+    function play() {
+      draw();
+      const mk = svg.selectAll(".mk"), res = svg.selectAll(".res"), cnt = svg.selectAll(".cnt");
+      mk.attr("opacity", 0.16); res.attr("opacity", 0); cnt.select(".num").text("0");
+      const steps = [() => I.sleep(350)];
+      for (let k = 0; k < T; k++) steps.push(() => {
+        mk.filter(function () { return +this.dataset.k === k; }).transition().duration(I.dur(260)).attr("opacity", 1);
+        cnt.each(function () {
+          const tree = this.dataset.tree === "1", n = tree ? (k < M ? k + 1 : M + G * (k - M + 1)) : G * (k + 1);
+          d3.select(this).select(".num").text(n);
+        });
+        return I.sleep(430);
+      });
+      steps.push(() => { res.transition().delay((_, i) => I.dur((i % G) * 70)).duration(I.dur(420)).attr("opacity", 1); });
+      return seq(steps);
+    }
+    return { render: draw, play };
+  });
+
+  /* ---------------------------------------------------------------- DAVE: scale the token mean down, keep the residual */
+  I.register("daveBlock", (el) => {
+    const mount = el.querySelector(".diagram");
+    const res = [14, -18, 24, -6, 20, -22, 8, -12], MEAN = 74, S = 0.4, bw = 13, gap = 5.5, base = 150;
+    const YEL = "#f6c443", BLU = "#6aa5f5";
+    let svg;
+    function group(x0, mean, cls) {
+      return res.map((r, i) => {
+        const x = x0 + i * (bw + gap), top = base - mean - Math.max(r, 0), body = mean + Math.min(r, 0);
+        return `<g class="${cls}" data-r="${r}" transform="translate(${x} 0)">
+          <rect class="m" width="${bw}" y="${base - body}" height="${body}" rx="2.5" fill="${YEL}"/>
+          <rect class="r" width="${bw}" y="${r > 0 ? top : base - mean}" height="${Math.abs(r)}" rx="2.5" fill="${r > 0 ? BLU : "none"}" stroke="${BLU}" stroke-width="${r > 0 ? 0 : 1.3}" stroke-dasharray="${r > 0 ? "none" : "2.5 2"}"/></g>`;
+      }).join("");
+    }
+    const span = res.length * (bw + gap) - gap;
+    function draw() {
+      const W = 420, H = 206, xa = 20, xb = W - 20 - span;
+      mount.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="DAVE scales the mean of the image tokens down by a factor s and keeps each token's residual">
+        <g font-size="12.5" fill="#33383f"><rect x="${xa}" y="6" width="11" height="11" rx="2.5" fill="${YEL}"/><text x="${xa + 17}" y="16">token mean <tspan font-style="italic">h̄</tspan></text>
+          <rect x="${xa + 122}" y="6" width="11" height="11" rx="2.5" fill="${BLU}"/><text x="${xa + 139}" y="16">per-token residual <tspan font-style="italic">h</tspan> − <tspan font-style="italic">h̄</tspan></text></g>
+        <line x1="${xa - 8}" x2="${xa + span + 8}" y1="${base}" y2="${base}" stroke="#c8cdd4"/><line x1="${xb - 8}" x2="${xb + span + 8}" y1="${base}" y2="${base}" stroke="#c8cdd4"/>
+        ${group(xa, MEAN, "a")}${group(xb, MEAN, "b")}
+        <line class="la" x1="${xa - 8}" x2="${xa + span + 8}" y1="${base - MEAN}" y2="${base - MEAN}" stroke="#c99a1b" stroke-width="1.4" stroke-dasharray="4 3"/>
+        <line class="lb" x1="${xb - 8}" x2="${xb + span + 8}" y1="${base - MEAN}" y2="${base - MEAN}" stroke="#c99a1b" stroke-width="1.4" stroke-dasharray="4 3"/>
+        <path d="M${xa + span + 20} ${base - 46}H${xb - 24}M${xb - 29} ${base - 50.5}l6 4.5-6 4.5" fill="none" stroke="#9aa4b1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="${(xa + span + xb) / 2}" y="${base - 55}" text-anchor="middle" font-size="14" fill="#8a6100"><tspan font-style="italic">h̄</tspan> × <tspan font-style="italic">s</tspan></text>
+        <g font-size="13" fill="#5d646e" text-anchor="middle"><text x="${xa + span / 2}" y="${base + 20}">image tokens <tspan font-style="italic">h</tspan></text><text x="${xb + span / 2}" y="${base + 20}">after DAVE, <tspan font-style="italic">h′</tspan></text>
+          <text x="${W / 2}" y="${base + 46}" fill="#8c939c" font-size="12.5">one early rollout step, inside one transformer block</text></g></svg>`;
+      svg = d3.select(mount).select("svg");
+    }
+    function settle(animate) {
+      const m1 = MEAN * S, dur = animate ? I.dur(1300) : 0, delay = animate ? I.dur(700) : 0;
+      svg.selectAll("g.b").each(function () {
+        const r = +this.dataset.r, g = d3.select(this), body = m1 + Math.min(r, 0);
+        g.select(".m").transition().delay(delay).duration(dur).ease(d3.easeCubicInOut).attr("y", base - body).attr("height", body);
+        g.select(".r").transition().delay(delay).duration(dur).ease(d3.easeCubicInOut).attr("y", r > 0 ? base - m1 - r : base - m1);
+      });
+      svg.select(".lb").transition().delay(delay).duration(dur).ease(d3.easeCubicInOut).attr("y1", base - m1).attr("y2", base - m1);
+    }
+    return { render() { draw(); settle(false); }, play() { draw(); settle(true); } };
+  });
+})();

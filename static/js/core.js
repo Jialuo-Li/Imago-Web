@@ -114,9 +114,11 @@
   /* ------------------------------------------------------------ lightbox */
   const lb = document.getElementById("lightbox");
   I.lightbox = {
-    open({ title = "", items = [], note = "" }) {
+    open({ title = "", items = [], note = "", single = false }) {
       lb.querySelector(".lb-title").innerHTML = title;
       const grid = lb.querySelector(".lb-grid");
+      grid.classList.toggle("single", single);
+      lb.querySelector(".lb-inner").classList.toggle("wide", single);
       grid.style.setProperty("--n", items.length);
       grid.innerHTML = items.map((it) => `<figure><img src="${it.src}" alt="${I.esc(it.alt || it.cap || "")}"><figcaption>${it.cap || ""}</figcaption></figure>`).join("");
       lb.querySelector(".lb-note").innerHTML = note;
@@ -234,7 +236,7 @@
       firstView.observe(el);
 
       // re-render on width changes only
-      const target = el.querySelector(".chart, .panels, .table-wrap, .imgrid, .comp-mount, .mosaic-mount, .designs-mount") || el;
+      const target = el.querySelector(".chart, .diagram, .loop-mount, .table-wrap, .qual-mount, .designs-mount") || el;
       let lastW = target.clientWidth, t = null;
       new ResizeObserver(() => {
         const w = target.clientWidth;

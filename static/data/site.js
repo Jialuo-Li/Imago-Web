@@ -14,13 +14,13 @@ window.SITE = {
   links: [
     { label: "Paper", icon: "paper", url: "", primary: true },
     { label: "arXiv", icon: "arxiv", url: "" },
-    { label: "Code", icon: "github", url: "" },
-    { label: "Models", icon: "hf", url: "" },
-    { label: "Data", icon: "hf", url: "" },
+    { label: "Code", icon: "github", url: "https://github.com/Jialuo-Li/Imago" },
+    { label: "Eval", icon: "github", url: "https://github.com/Jialuo-Li/ImgEval" },
+    { label: "Models & Data", icon: "hf", url: "https://huggingface.co/collections/Jialuo21/imago" },
     { label: "BibTeX", icon: "quote", url: "#citation" },
   ],
   bibtex: `@article{li2026imago,
-  title   = {Imago: Maturing Visual Generation with Reinforcement Learning},
+  title   = {Unlocking Compositional Visual Generation via Reinforcement Learning},
   author  = {Li, Jialuo and Chen, Chieh-Yun and Huang, Jiannan and
              Shi, Min and Zhou, Fengzhe and Shi, Humphrey},
   journal = {arXiv preprint},

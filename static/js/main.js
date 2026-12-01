@@ -58,10 +58,11 @@
 
   /* icons: a badge for each section (in its kicker) and for each finding, enlarge hints, template header, lightbox */
   function decorate() {
-    document.querySelectorAll("section.sec[data-icon] .kicker").forEach((k) => {
-      k.insertAdjacentHTML("afterbegin", `<span class="badge">${I.icon(k.closest("section").dataset.icon)}</span>`);
+    document.querySelectorAll("section.sec[data-stage] .kicker").forEach((k) => {
+      k.insertAdjacentHTML("afterbegin", `<span class="badge">${I.icon(I.stageIcon[k.closest("section").dataset.stage])}</span>`);
     });
-    document.querySelectorAll(".findings li[data-icon]").forEach((li) => li.insertAdjacentHTML("afterbegin", `<span class="badge">${I.icon(li.dataset.icon)}</span>`));
+    document.querySelectorAll(".findings li[data-stage]").forEach((li) => li.insertAdjacentHTML("afterbegin", `<span class="badge">${I.icon(I.stageIcon[li.dataset.stage])}</span>`));
+    document.querySelectorAll("button.replay").forEach((b) => (b.innerHTML = `${I.icon("replay")}Replay`));
     document.querySelectorAll(".findings .jump").forEach((a) => (a.innerHTML = a.innerHTML.replace(/&nbsp;↓|\u00a0↓/, "") + I.icon("down")));
     document.querySelectorAll(".hint").forEach((h) => h.insertAdjacentHTML("afterbegin", I.icon("zoom")));
     document.querySelectorAll(".template .t-head").forEach((h) => h.insertAdjacentHTML("afterbegin", I.icon("chat")));
@@ -155,7 +156,7 @@
 
   /* contents: side list (wide screens) and sticky tabs (narrow); a section is current once its top passes 30% of the viewport */
   function navigation() {
-    const ids = ["top", "evaluation", "reward", "corpus", "imago", "citation"];
+    const ids = ["top", "evaluation", "reward", "corpus", "sampling", "imago", "citation"];
     const secs = ids.map((id) => document.getElementById(id));
     const tocLinks = [...document.querySelectorAll(".toc a")], tabLinks = [...document.querySelectorAll(".tabs a")];
     const prog = document.querySelector(".toc .prog");
@@ -179,8 +180,16 @@
     update();
   }
 
+  /* counts quoted in the text follow the data: <span data-n="models">26</span> */
+  function counts() {
+    const P = I.P || {};
+    const n = { models: P.nModels, baselines: P.nModels };
+    document.querySelectorAll("[data-n]").forEach((el) => { if (n[el.dataset.n] != null) el.textContent = n[el.dataset.n]; });
+  }
+
   header();
   decorate();
+  counts();
   math();
   I.numberFigures();
   previews();
