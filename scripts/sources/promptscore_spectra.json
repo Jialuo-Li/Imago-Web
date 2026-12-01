@@ -1,0 +1,16 @@
+{
+ "_source": "Fig. 7: benchmark scores (native scales, benchmark order of the paper) of the base model and of the models trained with ProbScore and with SpectraReward. The figure plots the relative gain over the base model; the Base and ProbScore rows are those of Tab. 1. Checked against the line vertices of the PDF.",
+ "benchmarks": ["tcb", "tiif", "sge", "core", "lpd", "at2i", "lbt"],
+ "scores": {
+  "flux": {
+   "Base": [3.836, 77.07, 71.63, 77.21, 88.8, 67.67, 2.88],
+   "ProbScore": [3.98, 82.11, 77.68, 85.42, 91.62, 75.11, 3.324],
+   "SpectraReward": [3.986, 81.95, 77.13, 83.42, 90.42, 72.8, 3.081]
+  },
+  "zimage": {
+   "Base": [3.978, 85.68, 77.91, 90.79, 91.1, 77.97, 3.256],
+   "ProbScore": [4.127, 87.97, 81.93, 94.62, 92.36, 80.95, 3.557],
+   "SpectraReward": [4.086, 87.98, 81.04, 94.3, 92.43, 79.49, 3.413]
+  }
+ }
+}

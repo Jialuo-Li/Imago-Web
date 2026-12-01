@@ -1,0 +1,8 @@
+{
+ "_source": "Fig. 11: mean relative gain over the base model (%) of the five corpus schedules under single-stage and two-stage training, the numbers printed on the bars of the figure (read from the PDF's text). They agree with the bar heights and with the mean gains computed from the scores of the runs.",
+ "schedules": ["Imago-Short", "Imago-Long", "Short ∪ Long", "Long → Short", "Short → Long"],
+ "gain": {
+  "flux": {"single": [9.27, 8.43, 8.54, 9.32, 9.54], "two": [10.73, 10.39, 11.23, 10.1, 11.42]},
+  "zimage": {"single": [4.71, 4.32, 5.36, 4.66, 4.67], "two": [5.71, 5.14, 5.52, 5.44, 5.86]}
+ }
+}
