@@ -1,0 +1,50 @@
+{
+ "_source": "Fig. 1: the constants of the script that draws the figure. x is the script's horizontal coordinate (xRange is the axis range; the date axis is not linear), y the compositional score (the Mean of Tab. 9), sizeB the parameter count in billions that sets the circle area, name the label printed in the figure and row the name of the same model in Tab. 9.",
+ "xRange": [42.162, 876.787],
+ "yRange": [57.6, 91.4],
+ "yTicks": [60, 65, 70, 75, 80, 85, 90],
+ "xTicks": [
+  {"x": 94.9, "label": "Aug '24"},
+  {"x": 207.253, "label": "May '25"},
+  {"x": 296.677, "label": "Nov '25"},
+  {"x": 397.566, "label": "Jan '26"},
+  {"x": 606.222, "label": "Mar '26"},
+  {"x": 681.136, "label": "Jun '26"},
+  {"x": 750.676, "label": "Sep '26"},
+  {"x": 830.928, "label": "Nov '26"}
+ ],
+ "sota": {"y": 87.7, "label": "Open-Source SOTA: 87.7"},
+ "points": [
+  {"name": "FLUX.1-dev", "x": 94.9, "y": 64.9, "sizeB": 12, "kind": "open", "row": "FLUX.1-dev"},
+  {"name": "FLUX.1-schnell", "x": 94.9, "y": 68.3, "sizeB": 12, "kind": "open", "row": "FLUX.1-schnell"},
+  {"name": "SD-3.5-Large", "x": 127.6, "y": 60.9, "sizeB": 8, "kind": "open", "row": "SD-3.5-Large"},
+  {"name": "Lumina-Image-2", "x": 192.8, "y": 62.7, "sizeB": 3, "kind": "open", "row": "Lumina-Image-2"},
+  {"name": "Bagel", "x": 215.3, "y": 67.3, "sizeB": 7, "kind": "open", "row": "Bagel"},
+  {"name": "FLUX.2-dev", "x": 335.2, "y": 83.2, "sizeB": 32, "kind": "open", "row": "FLUX.2-dev"},
+  {"name": "Z-Image-Turbo", "x": 336.8, "y": 76.8, "sizeB": 6, "kind": "open", "row": "Z-Image-Turbo"},
+  {"name": "LongCat-Image", "x": 356.7, "y": 74.8, "sizeB": 6, "kind": "open", "row": "LongCat-Image"},
+  {"name": "Qwen-Image-2512", "x": 395.9, "y": 81.2, "sizeB": 20, "kind": "open", "row": "Qwen-Image-2512"},
+  {"name": "GLM-Image", "x": 426.4, "y": 73.7, "sizeB": 16, "kind": "open", "row": "GLM-Image"},
+  {"name": "DeepGen", "x": 570.0, "y": 75.6, "sizeB": 5, "kind": "open", "row": "DeepGen"},
+  {"name": "Krea-2-Turbo", "x": 697.7, "y": 82.7, "sizeB": 12, "kind": "open", "row": "Krea-2-Turbo"},
+  {"name": "Qwen-Image-2.1", "x": 773.9, "y": 79.7, "sizeB": 7, "kind": "open", "row": "Qwen-Image-2.1"},
+  {"name": "FLUX.3-Klein", "x": 807.0, "y": 83.1, "sizeB": 6, "kind": "open", "row": "FLUX.3-Image-Klein"},
+  {"name": "MiniMax-H3", "x": 844.0, "y": 83.2, "sizeB": 33, "kind": "open", "row": "MiniMax-H3-Image"},
+  {"name": "Nano-Banana", "x": 259.9, "y": 84.7, "sizeB": null, "kind": "proprietary", "row": "Nano-Banana"},
+  {"name": "Nano-Banana 2", "x": 599.8, "y": 88.1, "sizeB": null, "kind": "proprietary", "row": "Nano-Banana 2"},
+  {"name": "SANA-1.5", "x": 169.7, "y": 63.5, "sizeB": 2, "kind": "base", "row": "SANA-1.5"},
+  {"name": "Imago-2B", "x": 169.7, "y": 72.1, "sizeB": 2, "kind": "imago", "row": "Imago-2B"},
+  {"name": "FLUX.2-Klein-Base-4B", "x": 464.9, "y": 73.8, "sizeB": 4, "kind": "base", "row": "FLUX.2-Klein-Base"},
+  {"name": "Imago-4B", "x": 464.9, "y": 82.7, "sizeB": 4, "kind": "imago", "row": "Imago-4B"},
+  {"name": "Z-Image", "x": 522.6, "y": 81.2, "sizeB": 6, "kind": "base", "row": "Z-Image"},
+  {"name": "Imago-6B", "x": 522.6, "y": 85.3, "sizeB": 6, "kind": "imago", "row": "Imago-6B"},
+  {"name": "ERNIE-Image", "x": 643.4, "y": 84.2, "sizeB": 8, "kind": "base", "row": "ERNIE-Image"},
+  {"name": "Imago-8B", "x": 643.4, "y": 87.7, "sizeB": 8, "kind": "imago", "row": "Imago-8B"}
+ ],
+ "arrows": [
+  {"from": "SANA-1.5", "to": "Imago-2B"},
+  {"from": "FLUX.2-Klein-Base-4B", "to": "Imago-4B"},
+  {"from": "Z-Image", "to": "Imago-6B"},
+  {"from": "ERNIE-Image", "to": "Imago-8B"}
+ ]
+}
