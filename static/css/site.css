@@ -532,11 +532,10 @@ a.ref:hover { text-decoration: underline; }
 .hero .mark .emblem svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 8px rgba(31, 95, 207, .16)); }
 .hero .mark .emblem:hover { transform: rotate(-10deg) scale(1.06); }
 .hero h1 { font-size: clamp(31px, 4.7vw, 47px); line-height: 1.12; max-width: 800px; margin-bottom: 24px; }
-.tagline { margin: 34px auto 0; max-width: 790px; text-align: center; font-size: 21.5px; line-height: 1.5; color: var(--ink-2); text-wrap: balance; }
 
 /* figures without a ruled head (image figures) */
 figure.plain .fig-head { border-top: 0; padding-top: 0; margin-bottom: 12px; }
-#fig-gallery { margin: 30px 0 0; }
+#fig-gallery { margin: 34px 0 0; }
 #fig-teaser { margin: 44px 0 0; padding: 20px 22px 16px; border: 1px solid var(--rule); border-radius: 16px; }
 #fig-teaser .fig-head { border-top: 0; padding-top: 0; }
 .summary { margin-top: 46px; }
@@ -666,8 +665,7 @@ a.stage:hover .st-foot svg { transform: translateY(2px); }
 }
 @media (max-width: 700px) {
   .figrow { grid-template-columns: minmax(0, 1fr); gap: 40px 0; }
-  .tagline { font-size: 19px; margin-top: 26px; }
-  .banner { font-size: 19.5px; padding: 18px 18px; border-radius: 14px; }
+    .banner { font-size: 19.5px; padding: 18px 18px; border-radius: 14px; }
   .takeaway { font-size: 17px; padding: 14px 16px; }
   #fig-teaser { padding: 14px 12px 12px; border-radius: 12px; }
   .hero .mark { font-size: 22px; }
@@ -803,7 +801,6 @@ figure.plain .fig-title, #fig-teaser .fig-title { padding-left: 13px; }
 @media (min-width: 1320px) and (max-width: 1559px) { .page { margin-left: 204px; margin-right: auto; } }
 body { font-size: 19.5px; }
 .hero h1 { max-width: 920px; }
-.tagline { max-width: 880px; }
 .mosaic .tile .lab, .mosaic .lab { right: auto; }
 @media (max-width: 900px) { body { font-size: 18px; } }
 @media (max-width: 700px) { body { font-size: 17.5px; } }
