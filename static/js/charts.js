@@ -86,107 +86,131 @@
     return { render: () => draw(false), play: () => draw(true) };
   });
 
-  /* ================================================================ Fig. 1: compositional score versus release date */
-  fig("teaser", (el, mount, anim) => {
-    const D = P.teaser;
+  /* ================================================================ Fig. 1: score versus release date, per benchmark */
+  I.register("teaser", (el, state) => {
+    const mount = el.querySelector(".chart"), D = P.teaser, M = P.main;
+    if (!mount || !D || !M) return {};
     const rows = {};
-    ((P.main || {}).groups || []).forEach((g) => g.rows.forEach((r) => (rows[r.name] = r)));
-    const rowOf = (name) => { const p = byName[name]; return rows[(p && p.row) || name]; };
-    const col = (name, c) => { const r = rowOf(name), k = P.main.cols.indexOf(c); return r ? r.v[k] : null; };
-    const narrow = mount.clientWidth < 640, H = narrow ? 360 : 420;
-    const { svg, W } = canvas(mount, H), m = { l: 46, r: 12, t: 12, b: 46 };
-    const x = d3.scaleLinear().domain([0, 1]).range([m.l + 6, W - m.r - 6]), y = d3.scaleLinear().domain(D.yRange).range([H - m.b, m.t]);
-    const rad = (p) => (p.kind === "proprietary" ? (narrow ? 7 : 9) : (2.4 + Math.sqrt(p.sizeB || 4) * 1.9) * (narrow ? 0.72 : 1));
+    M.groups.forEach((g) => g.rows.forEach((r) => (rows[r.name] = r)));
     const byName = Object.fromEntries(D.points.map((p) => [p.name, p]));
-    legend(el, [
-      { name: "<i>Imago</i>", color: BLUE, dot: true },
-      { name: "Base model", color: BLUE, html: `<i class="dot" style="background:#fff;box-shadow:inset 0 0 0 2px ${BLUE}"></i>` },
-      { name: "Open-source model", color: "#c5ccd6", dot: true },
-      { name: "Proprietary model", color: "#f5a623", html: `<svg width="13" height="13" viewBox="-7 -7 14 14" style="flex:none"><path d="${d3.symbol(d3.symbolStar, 60)()}" fill="#f5a623"/></svg>` },
-    ]);
-    axisY(svg, y, m.l, W - m.r, { ticks: D.yTicks, fmt: (d) => d, title: narrow ? null : "Compositional score" });
-    const ax = svg.append("g").attr("class", "axis");
-    ax.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", H - m.b + 0.5).attr("y2", H - m.b + 0.5).attr("stroke", "#c8cdd4");
-    const ticks = narrow ? D.xTicks.filter((_, i) => i % 2 === 0) : D.xTicks;
-    ax.selectAll("text.xl").data(ticks).join("text").attr("class", "xl").attr("x", (d) => x(d.x)).attr("y", H - m.b + 18).attr("text-anchor", "middle").text((d) => d.label);
-    ax.append("text").attr("class", "axis-title").attr("x", (m.l + W - m.r) / 2).attr("y", H - 6).attr("text-anchor", "middle").text("Model release date");
-    // open-source state of the art
-    const sota = svg.append("g");
-    const sl = sota.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(D.sota.y)).attr("y2", y(D.sota.y)).attr("stroke", BLUE).attr("stroke-width", 1.4).attr("stroke-dasharray", "6 4");
-    sota.append("text").attr("x", m.l + 8).attr("y", y(D.sota.y) - 7).attr("font-size", 12.5).attr("fill", BLUE_D).text(D.sota.label);
-    // arrows from each base model to its Imago model
-    const arrows = svg.append("g");
-    D.arrows.forEach((a, i) => {
-      const b = byName[a.from], t = byName[a.to];
-      if (!b || !t) return;
-      const y0 = y(b.y) - rad(b) - 1, y1 = y(t.y) + rad(t) + 4, g = arrows.append("g").attr("data-m", t.name);
-      const ln = g.append("line").attr("x1", x(b.x)).attr("x2", x(t.x)).attr("y1", y0).attr("y2", anim ? y0 : y1).attr("stroke", BLUE_D).attr("stroke-width", 2.6).attr("stroke-linecap", "round");
-      const hd = g.append("path").attr("d", "M-5.5 6.5L0 -1.5L5.5 6.5z").attr("fill", BLUE_D).attr("transform", `translate(${x(t.x)} ${anim ? y0 : y1})`);
-      if (anim) {
-        hd.attr("opacity", 0);
-        T(ln, 900, 1500 + i * 260).ease(d3.easeCubicOut).attr("y2", y1);
-        T(hd, 900, 1500 + i * 260).ease(d3.easeCubicOut).attr("opacity", 1).attr("transform", `translate(${x(t.x)} ${y1})`);
-      }
-    });
-    // models
-    const order = D.points.slice().sort((a, b) => a.x - b.x);
-    const dots = svg.append("g").selectAll("g").data(order).join("g").attr("class", "tm").attr("data-m", (d) => d.name).attr("transform", (d) => `translate(${x(d.x)} ${y(d.y)})`).style("cursor", "pointer");
-    dots.each(function (d) {
-      const g = d3.select(this);
-      if (d.kind === "proprietary") g.append("path").attr("d", d3.symbol(d3.symbolStar, rad(d) * rad(d) * 3.3)()).attr("fill", "#f5a623").attr("stroke", "#b9730a").attr("stroke-width", 1);
-      else g.append("circle").attr("r", rad(d)).attr("fill", d.kind === "imago" ? BLUE : d.kind === "base" ? "#fff" : "#cfd6df")
-        .attr("stroke", d.kind === "imago" ? BLUE_D : d.kind === "base" ? BLUE : "#55606e").attr("stroke-width", d.kind === "open" ? 1.1 : 2);
-    });
-    if (anim) {
-      dots.attr("opacity", 0);
-      dots.filter((d) => d.kind !== "imago").transition().delay((d, i) => I.dur(120 + i * 45)).duration(I.dur(380)).attr("opacity", 1);
-      dots.filter((d) => d.kind === "imago").transition().delay((d, i) => I.dur(2250 + i * 260)).duration(I.dur(420)).attr("opacity", 1);
-      sota.attr("opacity", 0); T(sota, 600, 3300).attr("opacity", 1);
-    }
-    // names
-    const show = (p) => !narrow || p.kind !== "open";
-    const boxes = D.points.map((p) => ({ x: x(p.x) - rad(p) - 1, y: y(p.y) - rad(p) - 1, w: 2 * rad(p) + 2, h: 2 * rad(p) + 2 }));
-    D.arrows.forEach((a) => { const b = byName[a.from], t = byName[a.to]; if (b && t) boxes.push({ x: x(b.x) - 4, y: y(t.y), w: 8, h: y(b.y) - y(t.y) }); });
-    boxes.push({ x: m.l, y: y(D.sota.y) - 20, w: I.textWidth(D.sota.label, 12.5) + 16, h: 22 }, { x: m.l, y: y(D.sota.y) - 3, w: W, h: 6 });
-    const labels = D.points.filter(show).map((p) => {
-      const r = rad(p) + 4, s = 12.5;
-      const c = [{ dx: 0, dy: -r - 2, anchor: "middle" }, { dx: 0, dy: r + s, anchor: "middle" }, { dx: r, dy: 4, anchor: "start" }, { dx: -r, dy: 4, anchor: "end" },
-        { dx: r - 2, dy: -r + 2, anchor: "start" }, { dx: -r + 2, dy: -r + 2, anchor: "end" }, { dx: r - 2, dy: r + s - 4, anchor: "start" }, { dx: -r + 2, dy: r + s - 4, anchor: "end" },
-        { dx: 0, dy: -r - 16, anchor: "middle" }, { dx: 0, dy: r + s + 14, anchor: "middle" }, { dx: r + 12, dy: -r - 8, anchor: "start" }, { dx: -r - 12, dy: -r - 8, anchor: "end" },
-        { dx: r + 12, dy: r + s + 8, anchor: "start" }, { dx: -r - 12, dy: r + s + 8, anchor: "end" }];
-      const side = p.kind === "imago" ? [c[2], c[3], c[0], c[4], c[5]] : p.kind === "base" ? [c[1], c[6], c[7], c[2], c[3], c[9]] : c;
-      return { p, text: p.name, x: x(p.x), y: y(p.y), size: s, weight: p.kind === "imago" ? 700 : 400, cands: side.concat(c) };
-    });
-    I.placeLabels(labels, boxes, { x0: m.l + 2, y0: m.t, x1: W - m.r, y1: H - m.b - 2 });
-    const lab = svg.append("g").selectAll("g").data(labels).join("g").attr("data-m", (d) => d.p.name).attr("pointer-events", "none");
-    lab.each(function (d) {
-      const g = d3.select(this), far = Math.hypot(d.pos.dx, d.pos.dy) > rad(d.p) + 22;
-      if (far) g.append("line").attr("x1", d.x).attr("y1", d.y + Math.sign(d.pos.dy) * rad(d.p)).attr("x2", d.x + d.pos.dx * 0.82).attr("y2", d.y + d.pos.dy - (d.pos.dy > 0 ? 11 : -3)).attr("stroke", "#aab2bd").attr("stroke-width", 1);
-      g.append("text").attr("x", d.x + d.pos.dx).attr("y", d.y + d.pos.dy).attr("text-anchor", d.pos.anchor).attr("font-size", d.size)
-        .attr("font-weight", d.weight).attr("font-style", d.p.kind === "imago" ? "italic" : null)
-        .attr("fill", d.p.kind === "imago" || d.p.kind === "base" ? BLUE_D : d.p.kind === "proprietary" ? "#a8590a" : "#4b5563").text(d.text);
-    });
-    pop(lab, anim, (d) => (d.p.kind === "imago" ? 2500 : 700), 500);
-    // hover: the model, its base (or its Imago model), and a card with the scores of the main table
+    const rowOf = (name) => { const p = byName[name]; return rows[(p && p.row) || name]; };
+    const col = (name, c) => { const r = rowOf(name), k = M.cols.indexOf(c); return r ? r.v[k] : null; };
     const KIND = { imago: "Imago", base: "Base model", open: "Open-source model", proprietary: "Proprietary model" };
     const pair = (n) => { const a = D.arrows.find((q) => q.from === n || q.to === n); return a ? [a.from, a.to] : [n]; };
-    I.interact(dots, {
-      enter(ev, d) {
-        const on = pair(d.name);
-        svg.classed("focusing-m", true).selectAll("[data-m]").classed("on", function () { return on.includes(this.dataset.m); });
-        const r = rowOf(d.name), a = D.arrows.find((q) => q.to === d.name), b = a && rowOf(a.from);
-        const row = (k, c, max, dd = 1) => ({ k, v: f(col(d.name, c), dd), bar: col(d.name, c) / max, color: c === "mean" ? BLUE : null, on: c === "mean" });
-        I.tip.show(I.card({
-          title: d.kind === "imago" ? `<i>${I.esc(d.name)}</i>` : I.esc(d.name), color: d.kind === "proprietary" ? "#f5a623" : d.kind === "open" ? "#c5ccd6" : BLUE,
-          sub: `${KIND[d.kind]}${d.sizeB ? ` · ${d.sizeB}B` : ""}`,
-          rows: r ? [row("Compositional mean", "mean", 100), row("Short prompts", "shortAvg", 100), row("Medium prompts", "mediumAvg", 100), row("Long prompts", "longAvg", 100),
-            { k: "PickScore", v: f(col(d.name, "db"), 1) }] : [{ k: "Compositional score", v: f(d.y, 1), on: true }],
-          note: b ? `${I.esc(a.from)} ${f(col(a.from, "mean"), 1)} → ${f(col(d.name, "mean"), 1)} after <i>Imago</i> RL` : "",
-        }), ev);
-      },
-      move(ev) { I.tip.move(ev); },
-      leave() { svg.classed("focusing-m", false).selectAll("[data-m]").classed("on", false); I.tip.hide(); },
-    });
+    let last = null;                       // pixel y of every model in the previous view, for the move between views
+    /* what the y axis shows: the compositional mean (as in the paper's figure) or one benchmark of the main table */
+    function metric() {
+      const key = state.bench || "mean", k = M.cols.indexOf(key), dec = M.decimals[k], b = BENCH.find((q) => q.key === key);
+      const val = (p) => (key === "mean" ? p.y : col(p.name, key));
+      const vals = D.points.map(val), best = d3.max(D.points.filter((p) => p.kind !== "proprietary"), val);
+      if (key === "mean") return { key, dec, val, domain: D.yRange, ticks: D.yTicks, title: "Compositional score", sota: D.sota.y, sotaLabel: D.sota.label };
+      const lo = d3.min(vals), hi = d3.max(vals), pad = (hi - lo) * 0.09;
+      const sc = d3.scaleLinear().domain([lo - pad, hi + pad * 1.6]).nice(6);
+      return { key, dec, val, domain: sc.domain(), ticks: sc.ticks(6), title: `${b.name} (${b.scale})`, sota: best, sotaLabel: `Open-Source SOTA: ${f(best, dec)}` };
+    }
+    function draw(mode) {
+      const Q = metric(), anim = mode === "build", morph = mode === "morph" && last;
+      const narrow = mount.clientWidth < 640, H = narrow ? 400 : 480;
+      const { svg, W } = canvas(mount, H), m = { l: 50, r: 10, t: 14, b: 46 };
+      const x = d3.scaleLinear().domain([0, 1]).range([m.l + 10, W - m.r - 10]), y = d3.scaleLinear().domain(Q.domain).range([H - m.b, m.t]);
+      const rad = (p) => (p.kind === "proprietary" ? (narrow ? 7 : 9) : (2.4 + Math.sqrt(p.sizeB || 4) * 1.9) * (narrow ? 0.72 : 1));
+      const Y = (p) => y(Q.val(p)), from = (p) => (morph && last[p.name] != null ? last[p.name] : Y(p));
+      const move = (sel) => (morph ? sel.transition().duration(I.uiDur(850)).ease(d3.easeCubicInOut) : sel);
+      legend(el, [
+        { name: "<i>Imago</i>", color: BLUE, dot: true },
+        { name: "Base model", color: BLUE, html: `<i class="dot" style="background:#fff;box-shadow:inset 0 0 0 2px ${BLUE}"></i>` },
+        { name: "Open-source model", color: "#c5ccd6", dot: true },
+        { name: "Proprietary model", color: "#f5a623", html: `<svg width="13" height="13" viewBox="-7 -7 14 14" style="flex:none"><path d="${d3.symbol(d3.symbolStar, 60)()}" fill="#f5a623"/></svg>` },
+      ]);
+      const ay = axisY(svg, y, m.l, W - m.r, { ticks: Q.ticks, fmt: (d) => d, title: narrow ? null : Q.title, off: 38 });
+      const ax = svg.append("g").attr("class", "axis");
+      ax.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", H - m.b + 0.5).attr("y2", H - m.b + 0.5).attr("stroke", "#c8cdd4");
+      const ticks = narrow ? D.xTicks.filter((_, i) => i % 2 === 0) : D.xTicks;
+      ax.selectAll("text.xl").data(ticks).join("text").attr("class", "xl").attr("x", (d) => x(d.x)).attr("y", H - m.b + 18).attr("text-anchor", "middle").text((d) => d.label);
+      ax.append("text").attr("class", "axis-title").attr("x", (m.l + W - m.r) / 2).attr("y", H - 6).attr("text-anchor", "middle").text("Model release date");
+      if (morph) pop(ay, true, 0, 500);
+      // open-source state of the art
+      const sota = svg.append("g"), sy = y(Q.sota);
+      sota.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", sy).attr("y2", sy).attr("stroke", BLUE).attr("stroke-width", 1.4).attr("stroke-dasharray", "6 4");
+      const sl = sota.append("text").attr("x", m.l + 8).attr("y", sy - 7).attr("font-size", 12.5).attr("fill", BLUE_D).text(Q.sotaLabel);
+      // arrows from each base model to its Imago model
+      const arrows = svg.append("g");
+      D.arrows.forEach((a, i) => {
+        const b = byName[a.from], t = byName[a.to];
+        if (!b || !t) return;
+        const up = Y(t) < Y(b), y0 = Y(b) + (up ? -1 : 1) * (rad(b) + 1), y1 = Y(t) + (up ? 1 : -1) * (rad(t) + 4), g = arrows.append("g").attr("data-m", t.name);
+        const s0 = from(b), s1 = from(t), upS = s1 < s0, p0 = morph ? s0 + (upS ? -1 : 1) * (rad(b) + 1) : y0, p1 = morph ? s1 + (upS ? 1 : -1) * (rad(t) + 4) : (anim ? y0 : y1);
+        const head = (yy, u) => `translate(${x(t.x)} ${yy}) rotate(${u ? 0 : 180})`;
+        const ln = g.append("line").attr("x1", x(b.x)).attr("x2", x(t.x)).attr("y1", p0).attr("y2", p1).attr("stroke", BLUE_D).attr("stroke-width", 2.6).attr("stroke-linecap", "round");
+        const hd = g.append("path").attr("d", "M-5.5 6.5L0 -1.5L5.5 6.5z").attr("fill", BLUE_D).attr("transform", head(p1, morph ? upS : up));
+        if (Math.abs(y1 - y0) < 6) g.attr("opacity", 0.0001);          // no room for an arrow between touching dots
+        if (anim) {
+          hd.attr("opacity", 0);
+          T(ln, 900, 1500 + i * 260).ease(d3.easeCubicOut).attr("y2", y1);
+          T(hd, 900, 1500 + i * 260).ease(d3.easeCubicOut).attr("opacity", 1).attr("transform", head(y1, up));
+        } else if (morph) { move(ln).attr("y1", y0).attr("y2", y1); move(hd).attr("transform", head(y1, up)); }
+      });
+      // models
+      const order = D.points.slice().sort((a, b) => a.x - b.x);
+      const dots = svg.append("g").selectAll("g").data(order).join("g").attr("class", "tm").attr("data-m", (d) => d.name).attr("transform", (d) => `translate(${x(d.x)} ${from(d)})`).style("cursor", "pointer");
+      dots.each(function (d) {
+        const g = d3.select(this);
+        if (d.kind === "proprietary") g.append("path").attr("d", d3.symbol(d3.symbolStar, rad(d) * rad(d) * 3.3)()).attr("fill", "#f5a623").attr("stroke", "#b9730a").attr("stroke-width", 1);
+        else g.append("circle").attr("r", rad(d)).attr("fill", d.kind === "imago" ? BLUE : d.kind === "base" ? "#fff" : "#cfd6df")
+          .attr("stroke", d.kind === "imago" ? BLUE_D : d.kind === "base" ? BLUE : "#55606e").attr("stroke-width", d.kind === "open" ? 1.1 : 2);
+      });
+      if (anim) {
+        dots.attr("opacity", 0);
+        dots.filter((d) => d.kind !== "imago").transition().delay((d, i) => I.dur(120 + i * 45)).duration(I.dur(380)).attr("opacity", 1);
+        dots.filter((d) => d.kind === "imago").transition().delay((d, i) => I.dur(2250 + i * 260)).duration(I.dur(420)).attr("opacity", 1);
+        sota.attr("opacity", 0); T(sota, 600, 3300).attr("opacity", 1);
+      } else if (morph) {
+        move(dots).attr("transform", (d) => `translate(${x(d.x)} ${Y(d)})`);
+        sota.attr("opacity", 0).transition().delay(I.uiDur(500)).duration(I.uiDur(450)).attr("opacity", 1);
+      }
+      // names: pushed apart, with a leader line where a name ends up away from its point
+      const show = (p) => !narrow || p.kind !== "open";
+      const size = (p) => (p.kind === "open" ? 12 : 12.5);
+      const obstacles = [{ x: m.l, y: sy - 21, w: I.textWidth(Q.sotaLabel, 12.5) + 18, h: 24 }];
+      D.arrows.forEach((a) => { const b = byName[a.from], t = byName[a.to]; if (b && t) obstacles.push({ x: x(b.x) - 5, y: Math.min(Y(t), Y(b)), w: 10, h: Math.abs(Y(b) - Y(t)) }); });
+      const items = D.points.filter(show).map((p) => ({ p, x: x(p.x), y: Y(p), r: rad(p), w: I.textWidth(p.name, size(p), p.kind === "imago" ? 700 : 400), h: size(p) + 3 }));
+      I.repelLabels(items, obstacles, { x0: m.l + 2, y0: m.t, x1: W - m.r, y1: H - m.b - 3 });
+      const lab = svg.append("g").selectAll("g").data(items).join("g").attr("data-m", (d) => d.p.name).attr("pointer-events", "none");
+      lab.each(function (d) {
+        const g = d3.select(this), bx = Math.max(d.lx - d.w / 2, Math.min(d.x, d.lx + d.w / 2)), by = Math.max(d.ly - d.h / 2, Math.min(d.y, d.ly + d.h / 2));
+        const dist = Math.hypot(bx - d.x, by - d.y), col = d.p.kind === "imago" || d.p.kind === "base" ? BLUE_D : d.p.kind === "proprietary" ? "#a8590a" : "#4b5563";
+        if (dist > d.r + 9) {
+          const ux = (bx - d.x) / dist, uy = (by - d.y) / dist;
+          g.append("line").attr("x1", d.x + ux * (d.r + 1.5)).attr("y1", d.y + uy * (d.r + 1.5)).attr("x2", bx - ux * 2).attr("y2", by - uy * 2).attr("stroke", "#aab2bd").attr("stroke-width", 1);
+        }
+        halo(g.append("text").attr("x", d.lx).attr("y", d.ly + size(d.p) * 0.36).attr("text-anchor", "middle").attr("font-size", size(d.p))
+          .attr("font-weight", d.p.kind === "imago" ? 700 : 400).attr("font-style", d.p.kind === "imago" ? "italic" : null).attr("fill", col).text(d.p.name)).attr("stroke-width", 3);
+      });
+      if (anim) pop(lab, true, (d) => (d.p.kind === "imago" ? 2500 : 700), 500);
+      else if (morph) lab.attr("opacity", 0).transition().delay(I.uiDur(620)).duration(I.uiDur(400)).attr("opacity", 1);
+      last = Object.fromEntries(D.points.map((p) => [p.name, Y(p)]));
+      // hover: the model, its base (or its Imago model), and a card with its scores in the main table
+      I.interact(dots, {
+        enter(ev, d) {
+          const on = pair(d.name);
+          svg.classed("focusing-m", true).selectAll("[data-m]").classed("on", function () { return on.includes(this.dataset.m); });
+          const r = rowOf(d.name), a = D.arrows.find((q) => q.to === d.name), b = a && rowOf(a.from);
+          const row = (k, c, dd = 1) => ({ k, v: f(col(d.name, c), dd), bar: c === "mean" || /Avg$/.test(c) ? col(d.name, c) / 100 : null, color: c === Q.key ? BLUE : null, on: c === Q.key });
+          const cur = BENCH.find((q) => q.key === Q.key);
+          I.tip.show(I.card({
+            title: d.kind === "imago" ? `<i>${I.esc(d.name)}</i>` : I.esc(d.name), color: d.kind === "proprietary" ? "#f5a623" : d.kind === "open" ? "#c5ccd6" : BLUE,
+            sub: `${KIND[d.kind]}${d.sizeB ? ` · ${d.sizeB}B` : ""}`,
+            rows: r ? (cur ? [row(cur.name, cur.key, Q.dec)] : []).concat([row("Compositional mean", "mean"), row("Short prompts", "shortAvg"), row("Medium prompts", "mediumAvg"), row("Long prompts", "longAvg"),
+              { k: "PickScore", v: f(col(d.name, "db"), 1) }]) : [{ k: "Compositional score", v: f(d.y, 1), on: true }],
+            note: b ? `${I.esc(a.from)} ${f(col(a.from, Q.key), Q.dec)} → ${f(col(d.name, Q.key), Q.dec)} after <i>Imago</i> RL` : "",
+          }), ev);
+        },
+        move(ev) { I.tip.move(ev); },
+        leave() { svg.classed("focusing-m", false).selectAll("[data-m]").classed("on", false); I.tip.hide(); },
+      });
+    }
+    const safe = (mode) => { try { draw(mode); } catch (e) { console.error("figure teaser:", e); } };
+    return { render: () => safe("static"), play: () => safe("build"), update: () => safe("morph") };
   });
 
   /* ================================================================ benchmarks by prompt length */
@@ -380,25 +404,25 @@
     });
   });
 
-  /* ================================================================ ProbScore versus SpectraReward (half width) */
+  /* ================================================================ ProbScore versus SpectraReward */
   fig("spectra", (el, mount, anim) => {
     const D = P.spectra, keys = ["flux", "zimage"], S = ["ProbScore", "SpectraReward"];
-    const ph = 132, H = (ph + 50) * 2 + 8, { svg, W } = canvas(mount, H), m = { l: 40, r: 4, t: 24 };
+    const narrow = mount.clientWidth < 640, cols = narrow ? 1 : 2, ph = 200, gapX = 34;
+    const H = (ph + 46) * (2 / cols), { svg, W: W0 } = canvas(mount, H), W = (W0 - (cols - 1) * gapX) / cols, m = { l: 46, r: 4, t: 26 };
     legend(el, S.map((s) => ({ name: s, color: RCOL[s], dot: true })), (name) => focus(svg, name));
     keys.forEach((k, pi) => {
-      const g = svg.append("g").attr("transform", `translate(0 ${pi * (ph + 50)})`), all = S.flatMap((s) => D[k][s]);
+      const g = svg.append("g").attr("transform", `translate(${(pi % cols) * (W + gapX)} ${Math.floor(pi / cols) * (ph + 46)})`), all = S.flatMap((s) => D[k][s]);
       const y = d3.scaleLinear().domain([Math.min(0, Math.floor(d3.min(all) / 2) * 2), Math.ceil(d3.max(all) / 2) * 2]).range([ph, m.t]);
       const bw = (W - m.l - m.r) / 7, xc = (i) => m.l + bw * (i + 0.5);
-      panelTitle(g, m.l, 13, MODEL[k]);
-      axisY(g, y, m.l, W - m.r, { ticks: 4, fmt: (d) => (d > 0 ? "+" : "") + d + "%" });
-      if (pi === 1) benchAxis(g, xc, ph, bw, { short: true });
-      else BENCH.forEach((b, i) => g.append("rect").attr("x", xc(i) - bw / 2 + 2).attr("y", ph + 5).attr("width", bw - 4).attr("height", 3).attr("rx", 1.5).attr("fill", REG[b.regime]));
+      panelTitle(g, m.l, 14, MODEL[k]);
+      axisY(g, y, m.l, W - m.r, { ticks: 5, fmt: (d) => (d > 0 ? "+" : "") + d + "%", title: pi % cols === 0 ? "Gain over base" : null, off: 38 });
+      benchAxis(g, xc, ph, bw, { short: true });
       const band = g.append("g").selectAll("rect").data(BENCH).join("rect").attr("class", "colband").attr("x", (d, i) => m.l + bw * i + 1).attr("y", m.t - 4).attr("width", bw - 2).attr("height", ph - m.t + 12).attr("rx", 6).attr("opacity", 0);
       BENCH.forEach((b, i) => {
         const a = D[k].ProbScore[i], s = D[k].SpectraReward[i];
         const ln = g.append("line").attr("x1", xc(i)).attr("x2", xc(i)).attr("y1", y(s)).attr("y2", anim ? y(s) : y(a)).attr("stroke", BLUE).attr("stroke-width", 2).attr("opacity", 0.35);
-        const d0 = g.append("circle").attr("data-s", "SpectraReward").attr("cx", xc(i)).attr("cy", y(s)).attr("r", 4).attr("fill", "#fff").attr("stroke", RCOL.SpectraReward).attr("stroke-width", 2);
-        const d1 = g.append("circle").attr("data-s", "ProbScore").attr("cx", xc(i)).attr("cy", anim ? y(s) : y(a)).attr("r", 5).attr("fill", BLUE);
+        const d0 = g.append("circle").attr("data-s", "SpectraReward").attr("cx", xc(i)).attr("cy", y(s)).attr("r", 4.6).attr("fill", "#fff").attr("stroke", RCOL.SpectraReward).attr("stroke-width", 2.2);
+        const d1 = g.append("circle").attr("data-s", "ProbScore").attr("cx", xc(i)).attr("cy", anim ? y(s) : y(a)).attr("r", 5.6).attr("fill", BLUE);
         if (anim) { pop(d0, true, 150 + i * 70, 300); d1.attr("opacity", 0); T(ln, 700, 700 + i * 90).attr("y2", y(a)); T(d1, 700, 700 + i * 90).attr("opacity", 1).attr("cy", y(a)); }
       });
       I.interact(band, {
@@ -408,31 +432,39 @@
     });
   });
 
-  /* ================================================================ ProbScore across backbone sizes (half width) */
+  /* ================================================================ ProbScore across backbone sizes */
   fig("scaling", (el, mount, anim) => {
     const D = P.scaling, keys = ["flux", "zimage"], cats = ["Base"].concat(D.backbones.map((b) => b.key));
     const BB = Object.fromEntries(D.backbones.map((b) => [b.key, b]));
-    const ph = 132, H = (ph + 50) * 2 + 8, { svg, W } = canvas(mount, H), m = { l: 40, r: 4, t: 24 };
+    const narrow = mount.clientWidth < 640, cols = narrow ? 1 : 2, ph = 290, gapX = 34;
+    const H = (ph + 56) * (2 / cols), { svg, W: W0 } = canvas(mount, H), W = (W0 - (cols - 1) * gapX) / cols, m = { l: 46, r: 6, t: 28 };
     keys.forEach((k, pi) => {
-      const g = svg.append("g").attr("transform", `translate(0 ${pi * (ph + 50)})`);
+      const g = svg.append("g").attr("transform", `translate(${(pi % cols) * (W + gapX)} ${Math.floor(pi / cols) * (ph + 56)})`);
       const stat = (c) => { if (D.box) return D.box[k][c]; const v = D[k][c].slice().sort(d3.ascending); return { min: v[0], q1: d3.quantile(v, 0.25), med: d3.quantile(v, 0.5), q3: d3.quantile(v, 0.75), max: v[v.length - 1] }; };
-      const lo = d3.min(cats, (c) => stat(c).min), hi = d3.max(cats, (c) => stat(c).max), unit = hi > 2 ? 10 : 0.1;
-      const y = d3.scaleLinear().domain([Math.floor(lo / unit) * unit - unit * 0.2, Math.min(unit * 10, Math.ceil(hi / unit) * unit)]).range([ph, m.t]);
-      const bw = (W - m.l - m.r) / cats.length, xc = (i) => m.l + bw * (i + 0.5), w = Math.min(34, bw - 14);
-      panelTitle(g, m.l, 13, MODEL[k]);
-      axisY(g, y, m.l, W - m.r, { ticks: 4, fmt: d3.format(unit === 10 ? "d" : ".1f") });
+      // the axis is zoomed on the boxes so that the medians can be compared; the long lower whiskers are cut at the axis
+      const hi = d3.max(cats, (c) => stat(c).max), unit = hi > 2 ? 10 : 0.1, lo = Math.min(stat("Base").q1 - 0.35 * unit, d3.min(cats.slice(1), (c) => stat(c).q1) - 0.9 * unit);
+      const y = d3.scaleLinear().domain([Math.floor(lo / unit * 5) / 5 * unit, Math.min(unit * 10, Math.ceil((hi + 0.1 * unit) / unit * 5) / 5 * unit)]).range([ph, m.t]);
+      const bw = (W - m.l - m.r) / cats.length, xc = (i) => m.l + bw * (i + 0.5) - 8, w = Math.min(30, bw - 30);
+      panelTitle(g, m.l, 14, MODEL[k]);
+      axisY(g, y, m.l, W - m.r, { ticks: 6, fmt: d3.format(unit === 10 ? "d" : ".1f"), title: pi % cols === 0 ? "Normalized score" : null, off: 36 });
+      // the trend across backbones: a dotted line through the medians
+      const trend = g.append("path").attr("d", d3.line()(cats.slice(1).map((c) => [xc(cats.indexOf(c)), y(stat(c).med)]))).attr("fill", "none").attr("stroke", BLUE_D).attr("stroke-width", 1.6).attr("stroke-dasharray", "2 4").attr("stroke-linecap", "round");
+      pop(trend, anim, 1100, 600);
       g.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", ph + 0.5).attr("y2", ph + 0.5).attr("stroke", "#c8cdd4");
       const boxes = g.append("g").selectAll("g").data(cats).join("g").attr("class", "box").attr("transform", (c, i) => `translate(${xc(i)} 0)`);
       boxes.each(function (c) {
         const q = stat(c), b = d3.select(this), col = c === "Base" ? "#c5ccd6" : c === "9B" ? BLUE : PALE, edge = c === "Base" ? "#6b7480" : BLUE_D;
-        b.append("line").attr("y1", y(q.min)).attr("y2", y(q.max)).attr("stroke", edge).attr("stroke-width", 1.2);
-        [q.min, q.max].forEach((e) => b.append("line").attr("x1", -w / 4).attr("x2", w / 4).attr("y1", y(e)).attr("y2", y(e)).attr("stroke", edge).attr("stroke-width", 1.2));
+        const cut = y(q.min) > ph - 1;
+        b.append("line").attr("y1", cut ? ph - 3 : y(q.min)).attr("y2", y(q.max)).attr("stroke", edge).attr("stroke-width", 1.2);
+        (cut ? [q.max] : [q.min, q.max]).forEach((e) => b.append("line").attr("x1", -w / 4).attr("x2", w / 4).attr("y1", y(e)).attr("y2", y(e)).attr("stroke", edge).attr("stroke-width", 1.2));
+        if (cut) b.append("path").attr("d", `M-4 ${ph - 8}L0 ${ph - 3}L4 ${ph - 8}`).attr("fill", "none").attr("stroke", edge).attr("stroke-width", 1.2);
         b.append("rect").attr("x", -w / 2).attr("width", w).attr("y", y(q.q3)).attr("height", Math.max(1, y(q.q1) - y(q.q3))).attr("rx", 3).attr("fill", col).attr("stroke", edge).attr("stroke-width", 1.1);
-        b.append("line").attr("x1", -w / 2).attr("x2", w / 2).attr("y1", y(q.med)).attr("y2", y(q.med)).attr("stroke", INK).attr("stroke-width", 1.8);
+        b.append("line").attr("x1", -w / 2).attr("x2", w / 2).attr("y1", y(q.med)).attr("y2", y(q.med)).attr("stroke", INK).attr("stroke-width", 2);
+        halo(b.append("text").attr("x", w / 2 + 5).attr("y", y(q.med) + 4).attr("font-size", 12).attr("font-weight", 700).attr("fill", c === "Base" ? "#4b5563" : BLUE_D).text(f(q.med, unit === 10 ? 1 : 3))).attr("stroke-width", 3);
         b.append("text").attr("y", ph + 17).attr("text-anchor", "middle").attr("font-size", 12.5).attr("font-weight", c === "9B" ? 700 : 400).attr("fill", c === "9B" ? BLUE_D : MUTED).text(c);
-        if (pi === 1) b.append("text").attr("y", ph + 33).attr("text-anchor", "middle").attr("font-size", 11).attr("fill", "#8c939c").text(c === "Base" ? "–" : f(BB[c].meanR, 3));
+        b.append("text").attr("y", ph + 34).attr("text-anchor", "middle").attr("font-size", 11.5).attr("fill", "#8c939c").text(c === "Base" ? "" : f(BB[c].meanR, 3));
       });
-      if (pi === 1) g.append("text").attr("x", m.l - 6).attr("y", ph + 33).attr("text-anchor", "end").attr("font-size", 11).attr("font-style", "italic").attr("fill", "#8c939c").text("r̄");
+      g.append("text").attr("x", xc(0)).attr("y", ph + 34).attr("text-anchor", "middle").attr("font-size", 11.5).attr("fill", "#8c939c").text("mean r");
       pop(boxes, anim, (c, i) => 150 + i * 130, 500);
       I.interact(boxes, {
         enter(ev, c) {

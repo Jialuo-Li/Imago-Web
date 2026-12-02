@@ -67,9 +67,19 @@
     <h4 class="fig-title">Compositional score versus release date</h4>
     <div class="fig-tools"><button class="replay" type="button"></button></div>
   </div>
+  <div class="seg benches" data-ctl="bench" role="group" aria-label="Benchmark shown on the vertical axis">
+    <button data-v="mean" aria-pressed="true">Mean</button>
+    <button data-v="tcb" data-reg="short">T2I-CompBench</button>
+    <button data-v="tiif" data-reg="short">TIIF-Bench</button>
+    <button data-v="sge" data-reg="short">SpatialGenEval</button>
+    <button data-v="core" data-reg="medium">T2I-CoReBench</button>
+    <button data-v="lpd" data-reg="medium">LPD-Bench</button>
+    <button data-v="at2i" data-reg="long">Arena-T2I-Hard</button>
+    <button data-v="lbt" data-reg="long">LongBench-T2I</button>
+  </div>
   <div class="legend"></div>
   <div class="chart"></div>
-  <figcaption><b><i>Imago</i>-6B and <i>Imago</i>-8B set the open-source state of the art, and <i>Imago</i>-8B closely approaches Nano-Banana 2.</b> Circle area reflects parameter count, stars mark proprietary models, and blue arrows show the <i>Imago</i> RL gain over each base model.</figcaption>
+  <figcaption><b><i>Imago</i>-6B and <i>Imago</i>-8B set the open-source state of the art, and <i>Imago</i>-8B closely approaches Nano-Banana 2.</b> Circle area reflects parameter count, stars mark proprietary models, and blue arrows show the <i>Imago</i> RL gain over each base model. The buttons switch from the mean over the seven benchmarks to each benchmark.</figcaption>
 </figure>
 
 <!-- ===================================================================== overview -->
@@ -100,7 +110,7 @@
 <!-- ===================================================================== evaluation -->
 <section class="sec" id="evaluation" data-stage="eval">
   <p class="kicker"><span>How should RL post-training be evaluated?</span></p>
-  <h2>Across prompt lengths, with an independent measure of appeal</h2>
+  <h2>On two axes: composition and visual appeal</h2>
   <p>We evaluate models along two dimensions: <em>compositional capability</em>, how faithfully an image follows its prompt, and <em>visual appeal</em>, its overall perceptual quality. Widely used benchmarks such as GenEval and DPG-Bench rely on short prompts like "a red dog" and have begun to saturate. We instead select seven benchmarks in three prompt-length regimes and use Kimi-K2.6 as the judge on all of them.</p>
 
   <figure id="fig-bench" data-fig="benchmarks">
@@ -192,25 +202,24 @@
   <h3>What does not help: prompt likelihood and larger backbones</h3>
   <p>SpectraReward, another training-free reward, measures the log-likelihood of reconstructing the prompt from the image. Over hundreds of tokens an omitted entity changes only a small part of that likelihood: ProbScore outperforms it across the short-, medium-, and long-prompt regimes, with its advantage widening sharply on longer benchmarks. Scaling ProbScore's backbone from 4B to 320B parameters does not help either: all five backbones improve the base models by comparable margins.</p>
 
-  <div class="figrow">
-    <figure id="fig-spectra" data-fig="spectra">
-      <div class="fig-head">
-        <h4 class="fig-title">ProbScore versus SpectraReward</h4>
-        <div class="fig-tools"><button class="replay" type="button"></button></div>
-      </div>
-      <div class="legend"></div>
-      <div class="chart"></div>
-      <figcaption><b>ProbScore's advantage widens on longer prompts.</b> Relative gain over the base model on each benchmark, with the same frozen Qwen3.5-9B.</figcaption>
-    </figure>
-    <figure id="fig-scale" data-fig="scaling">
-      <div class="fig-head">
-        <h4 class="fig-title">ProbScore across backbone sizes</h4>
-        <div class="fig-tools"><button class="replay" type="button"></button></div>
-      </div>
-      <div class="chart"></div>
-      <figcaption><b>A larger reward model does not train a better model.</b> Normalized scores on the seven benchmarks before RL and after RL with each backbone, labeled by parameter count.</figcaption>
-    </figure>
-  </div>
+  <figure id="fig-spectra" data-fig="spectra">
+    <div class="fig-head">
+      <h4 class="fig-title">ProbScore versus SpectraReward</h4>
+      <div class="fig-tools"><button class="replay" type="button"></button></div>
+    </div>
+    <div class="legend"></div>
+    <div class="chart"></div>
+    <figcaption><b>ProbScore's advantage widens on longer prompts.</b> Relative gain over the base model on each benchmark, with the same frozen Qwen3.5-9B.</figcaption>
+  </figure>
+
+  <figure id="fig-scale" data-fig="scaling">
+    <div class="fig-head">
+      <h4 class="fig-title">ProbScore across backbone sizes</h4>
+      <div class="fig-tools"><button class="replay" type="button"></button></div>
+    </div>
+    <div class="chart"></div>
+    <figcaption><b>A larger reward model does not train a better model.</b> Normalized scores on the seven benchmarks before RL and after RL with each backbone, labeled by parameter count; the number beside each box is its median, and the dotted line joins the medians. The axis is zoomed on the boxes; lower whiskers continue below it.</figcaption>
+  </figure>
 
   <div class="takeaway">
     <p><b>Offline correlation predicts optimization efficacy.</b> Benchmark correlation reliably forecasts training outcomes, so effective rewards can be identified without exploratory training sweeps.</p>

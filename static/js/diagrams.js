@@ -110,59 +110,70 @@
   });
 
   /* ---------------------------------------------------------------- ProbScore: the expected rating of one forward pass */
+  /* four panels of equal height on one line: inputs, the frozen MLLM, its distribution over the ten ratings, the reward */
   I.register("probscore", (el) => {
     const mount = el.querySelector(".diagram");
     const p = [0.0, 0.01, 0.01, 0.02, 0.04, 0.08, 0.16, 0.33, 0.27, 0.08];          // illustrative p(s), s = 1..10
-    const E = p.reduce((a, v, i) => a + v * (i + 1), 0);
-    const narrow = () => mount.clientWidth < 620;
-    let svg, bars, mark, val, out;
+    const E = p.reduce((a, v, i) => a + v * (i + 1), 0), pMax = Math.max(...p);
+    let svg, bars, mark, flag, num, geo;
+    const panel = (x, y, w, h, fill, stroke) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${fill}" stroke="${stroke}" stroke-width="1.3"/>`;
+    const cap = (x, y, t, anchor = "start") => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="11.5" letter-spacing=".1em" fill="#8c939c">${t}</text>`;
+    const arrow = (x0, y0, x1, y1) => {
+      const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, hx = x1 - ux * 7, hy = y1 - uy * 7;
+      return `<path d="M${x0} ${y0}L${x1 - ux * 2} ${y1 - uy * 2}M${hx - uy * 4.5} ${hy + ux * 4.5}L${x1} ${y1}L${hx + uy * 4.5} ${hy - ux * 4.5}" fill="none" stroke="#9aa4b1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
+    };
     function draw() {
-      const N = narrow(), W = N ? 420 : 880, H = N ? 348 : 196;
-      const bx = N ? 60 : 478, by = N ? 302 : 150, bw = 21, gap = 7.5, hMax = 104, step = bw + gap;
-      const X = (s) => bx + (s - 1) * step + bw / 2;
-      const inY = N ? 12 : 30, mid = inY + 34;
-      const arrowH = (x0, x1, y) => `<path d="M${x0} ${y}H${x1 - 2}M${x1 - 7} ${y - 4.5}L${x1 - 1} ${y}l-6 4.5" fill="none" stroke="#9aa4b1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
-      const arrowV = (x, y0, y1) => `<path d="M${x} ${y0}V${y1 - 2}M${x - 4.5} ${y1 - 7}L${x} ${y1 - 1}l4.5 -6" fill="none" stroke="#9aa4b1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
-      const mx = N ? 276 : 316, my = N ? inY + 6 : inY + 6;
-      mount.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ProbScore: an MLLM rates the alignment of an image and a prompt from 1 to 10; the reward is the expected rating under its next-token distribution">
-        ${sceneAt(4, inY, 68, {})}
-        <text x="38" y="${inY + 86}" text-anchor="middle" fill="#5d646e" font-size="13">image <tspan font-style="italic">x</tspan></text>
-        <rect x="84" y="${inY}" width="158" height="68" rx="9" fill="#fff" stroke="#e58d99" stroke-width="1.3"/>
-        <text y="${inY + 23}" font-family="var(--serif)" font-style="italic" font-size="14.5" fill="#33383f" text-anchor="middle">${tspans(["Two pine trees left of", "a lake, with the sun", "on the right."], 163, 17)}</text>
-        <text x="163" y="${inY + 86}" text-anchor="middle" fill="#5d646e" font-size="13">prompt <tspan font-style="italic">c</tspan></text>
-        ${arrowH(250, mx - 6, mid)}
-        <rect x="${mx}" y="${my}" width="124" height="56" rx="10" fill="var(--c-reward-bg)" stroke="#e9c765" stroke-width="1.4"/>
-        <text x="${mx + 62}" y="${my + 25}" text-anchor="middle" font-size="15" font-weight="700" fill="#17191c">Qwen3.5-9B</text>
-        <text x="${mx + 62}" y="${my + 43}" text-anchor="middle" font-size="12.5" fill="#8a6100">frozen MLLM</text>
-        ${N ? arrowV(mx + 62, my + 62, by - hMax - 70) : arrowH(mx + 130, bx - 12, mid)}
-        <text x="${bx}" y="${by - hMax - 14}" font-size="13" fill="#5d646e"><tspan font-style="italic">p</tspan><tspan font-size="10" dy="3">θ</tspan><tspan dy="-3">(</tspan><tspan font-style="italic">s</tspan> | <tspan font-style="italic">x</tspan>, <tspan font-style="italic">c</tspan>, <tspan font-style="italic">q</tspan>)</text>
+      const N = mount.clientWidth < 620, W = N ? 420 : 880, PH = 152;
+      // panel boxes [x, y, w, h]: inputs, model, distribution, reward
+      const A = N ? [0, 0, 420, 112] : [0, 14, 262, PH], B = N ? [110, 144, 200, 84] : [300, 14, 138, PH];
+      const C = N ? [0, 260, 420, 168] : [476, 14, 262, PH], Dp = N ? [110, 460, 200, 92] : [776, 14, 104, PH];
+      const H = N ? 554 : 180, mid = (r) => r[1] + r[3] / 2, cx = (r) => r[0] + r[2] / 2;
+      const bw = N ? 26 : 16, gap = N ? 10 : 7.5, step = bw + gap, bx = C[0] + (C[2] - (10 * step - gap)) / 2, by = C[1] + C[3] - 30, hMax = C[3] - 98;
+      const X = (v) => bx + (v - 1) * step + bw / 2;
+      geo = { X, by, hMax };
+      const tile = N ? 80 : 86, tx = A[0] + 16, ty = mid(A) - tile / 2 + 6, px = tx + tile + 16, pw = A[0] + A[2] - px - 14;
+      const lines = N ? ["Two pine trees left of a lake,", "with the sun on the right."] : ["Two pine trees", "left of a lake,", "with the sun", "on the right."];
+      mount.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ProbScore: a frozen MLLM rates how well an image matches its prompt from 1 to 10; the reward is the expected rating under its next-token distribution, divided by ten">
+        ${panel(...A, "#fafbfc", "#e3e6ea")}
+        ${cap(tx, A[1] + 20, "IMAGE <tspan font-style='italic' letter-spacing='0'>x</tspan>")}${cap(px, A[1] + 20, "PROMPT <tspan font-style='italic' letter-spacing='0'>c</tspan>")}
+        ${sceneAt(tx, ty, tile, {})}
+        <text y="${mid(A) + 6 - (lines.length - 1) * 9.5 + 5}" font-family="var(--serif)" font-style="italic" font-size="15.5" fill="#33383f">${tspans(lines, px, 19)}</text>
+        ${N ? arrow(cx(A), A[1] + A[3] + 6, cx(B), B[1] - 6) : arrow(A[0] + A[2] + 8, mid(A), B[0] - 8, mid(B))}
+        ${panel(...B, "var(--c-reward-bg)", "#ecd17f")}
+        ${cap(cx(B), B[1] + 20, "FROZEN MLLM", "middle")}
+        <text x="${cx(B)}" y="${mid(B) + 8}" text-anchor="middle" font-size="16.5" font-weight="700" fill="#17191c">Qwen3.5-9B</text>
+        <text x="${cx(B)}" y="${mid(B) + 29}" text-anchor="middle" font-size="12.5" fill="#8a6100">rates alignment 1–10</text>
+        ${N ? arrow(cx(B), B[1] + B[3] + 6, cx(C), C[1] - 6) : arrow(B[0] + B[2] + 8, mid(B), C[0] - 8, mid(C))}
+        ${panel(...C, "#fafbfc", "#e3e6ea")}
+        ${cap(C[0] + 16, C[1] + 20, "NEXT-TOKEN PROBABILITY <tspan font-style='italic' letter-spacing='0'>p</tspan><tspan font-size='9' dy='3' letter-spacing='0'>θ</tspan><tspan dy='-3' letter-spacing='0'>(</tspan><tspan font-style='italic' letter-spacing='0'>s</tspan><tspan letter-spacing='0'>)</tspan>")}
         <line x1="${bx - 6}" x2="${bx + 10 * step - gap + 6}" y1="${by}" y2="${by}" stroke="#c8cdd4"/>
-        <g class="bars">${p.map((v, i) => `<rect x="${bx + i * step}" width="${bw}" y="${by}" height="0" rx="3" fill="${i + 1 === Math.round(E) ? "#f6c443" : "#fbdc86"}" data-h="${(v / 0.33 * hMax).toFixed(1)}"/>`).join("")}</g>
-        <g font-size="12.5" fill="#5d646e" text-anchor="middle">${p.map((_, i) => `<text x="${X(i + 1)}" y="${by + 16}">${i + 1}</text>`).join("")}</g>
-        <text x="${bx + 10 * step - gap + 12}" y="${by + 16}" font-size="12.5" fill="#8c939c">rating <tspan font-style="italic">s</tspan></text>
-        <g class="mark" transform="translate(${X(1)} 0)"><path d="M0 ${by + 22}l5.5 8h-11z" fill="var(--blue-d)"/><line y1="${by - hMax - 4}" y2="${by + 22}" stroke="var(--blue-d)" stroke-width="1.4" stroke-dasharray="3 3"/>
-          <text class="val" y="${by + 44}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--blue-d)">expected rating ${E.toFixed(1)}</text></g>
-        <g class="out" text-anchor="${N ? "end" : "middle"}"><text x="${N ? W - 6 : 826}" y="${N ? by - hMax - 46 : 84}" font-size="13" fill="#5d646e">reward</text>
-          <text x="${N ? W - 6 : 826}" y="${N ? by - hMax - 18 : 116}" font-family="var(--serif)" font-size="27" font-weight="600" fill="var(--blue-d)"><tspan font-style="italic">r</tspan><tspan font-size="15" dy="5">prob</tspan><tspan dy="-5"> = ${(E / 10).toFixed(2)}</tspan></text></g>
+        <g class="bars">${p.map((v, i) => `<rect x="${bx + i * step}" width="${bw}" y="${by}" height="0" rx="3.5" fill="#f9d877" data-h="${(v / pMax * hMax).toFixed(1)}"/>`).join("")}</g>
+        <g font-size="12" fill="#5d646e" text-anchor="middle">${p.map((_, i) => `<text x="${X(i + 1)}" y="${by + 16}">${i + 1}</text>`).join("")}</g>
+        <g class="mark" transform="translate(${X(1)} 0)"><line y1="${by - hMax - 6}" y2="${by}" stroke="var(--blue-d)" stroke-width="1.6" stroke-dasharray="3.5 3"/><path d="M0 ${by + 1}l5 -7h-10z" fill="var(--blue-d)"/>
+          <g class="flag" transform="translate(0 ${by - hMax - 16})"><rect x="-41" y="-11" width="82" height="20" rx="10" fill="var(--blue-l)" stroke="#b9d2fb"/><text class="fv" y="3.5" text-anchor="middle" font-size="12" font-weight="700" fill="var(--blue-d)">expected ${E.toFixed(1)}</text></g></g>
+        ${N ? arrow(cx(C), C[1] + C[3] + 6, cx(Dp), Dp[1] - 6) : arrow(C[0] + C[2] + 8, mid(C), Dp[0] - 8, mid(Dp))}
+        <text x="${N ? cx(C) + 12 : (C[0] + C[2] + Dp[0]) / 2}" y="${N ? C[1] + C[3] + 20 : mid(C) - 9}" text-anchor="${N ? "start" : "middle"}" font-size="12" fill="#8c939c">÷ 10</text>
+        ${panel(...Dp, "var(--blue-l)", "#b9d2fb")}
+        ${cap(cx(Dp), Dp[1] + 20, "REWARD", "middle")}
+        <text x="${cx(Dp)}" y="${mid(Dp) + (N ? 2 : -2)}" text-anchor="middle" font-family="var(--serif)" font-size="17" fill="var(--blue-d)"><tspan font-style="italic">r</tspan><tspan font-size="11.5" dy="4">prob</tspan></text>
+        <text class="num" x="${cx(Dp)}" y="${mid(Dp) + (N ? 32 : 32)}" text-anchor="middle" font-family="var(--serif)" font-size="31" font-weight="600" fill="var(--blue-d)">${(E / 10).toFixed(2)}</text>
       </svg>`;
-      svg = d3.select(mount).select("svg"); bars = svg.selectAll(".bars rect"); mark = svg.select(".mark"); val = svg.select(".val"); out = svg.select(".out");
-      mark.datum({ X, by });
+      svg = d3.select(mount).select("svg"); bars = svg.selectAll(".bars rect"); mark = svg.select(".mark"); flag = svg.select(".fv"); num = svg.select(".num");
+      // the flag stays inside the panel
+      const clampFlag = (v) => Math.max(C[0] + 46, Math.min(C[0] + C[2] - 46, X(v))) - X(v);
+      geo.set = (v) => { mark.attr("transform", `translate(${X(v)} 0)`); svg.select(".flag").attr("transform", `translate(${clampFlag(v)} ${by - hMax - 16})`); flag.text(`expected ${v.toFixed(1)}`); num.text((v / 10).toFixed(2)); };
     }
     function settle(animate) {
-      const { X, by } = mark.datum();
-      svg.interrupt(); bars.interrupt(); mark.interrupt(); out.interrupt();
-      if (!animate) {
-        bars.attr("height", function () { return +this.dataset.h; }).attr("y", function () { return by - this.dataset.h; });
-        mark.attr("transform", `translate(${X(E)} 0)`).attr("opacity", 1); out.attr("opacity", 1);
-        return;
-      }
-      bars.attr("height", 0).attr("y", by).transition().delay((_, i) => I.dur(250 + i * 90)).duration(I.dur(520)).ease(d3.easeCubicOut)
-        .attr("height", function () { return +this.dataset.h; }).attr("y", function () { return by - this.dataset.h; });
-      out.attr("opacity", 0);
-      mark.attr("opacity", 0).attr("transform", `translate(${X(1)} 0)`).transition().delay(I.dur(1500)).duration(I.dur(250)).attr("opacity", 1)
-        .transition().duration(I.dur(1100)).ease(d3.easeCubicInOut)
-        .attrTween("transform", () => (t) => { const s = 1 + (E - 1) * t; val.text(`expected rating ${s.toFixed(1)}`); return `translate(${X(s)} 0)`; });
-      out.transition().delay(I.dur(2950)).duration(I.dur(500)).attr("opacity", 1);
+      const { by } = geo;
+      bars.interrupt(); mark.interrupt(); num.interrupt();
+      const grow = (sel) => sel.attr("height", function () { return +this.dataset.h; }).attr("y", function () { return by - this.dataset.h; });
+      if (!animate) { grow(bars); geo.set(E); mark.attr("opacity", 1); num.attr("opacity", 1); return; }
+      bars.attr("height", 0).attr("y", by);
+      grow(bars.transition().delay((_, i) => I.dur(300 + i * 90)).duration(I.dur(520)).ease(d3.easeCubicOut));
+      geo.set(1); num.attr("opacity", 0.25);
+      mark.attr("opacity", 0).transition().delay(I.dur(1550)).duration(I.dur(250)).attr("opacity", 1)
+        .transition().duration(I.dur(1200)).ease(d3.easeCubicInOut).tween("slide", () => (t) => geo.set(1 + (E - 1) * t));
+      num.transition().delay(I.dur(1800)).duration(I.dur(600)).attr("opacity", 1);
     }
     return { render() { draw(); settle(false); }, play() { draw(); settle(true); } };
   });

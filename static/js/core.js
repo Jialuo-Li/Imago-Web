@@ -186,6 +186,49 @@
     return labels;
   };
 
+  /* Label repulsion, for crowded scatter plots: every label starts beside its point and is then pushed off the other
+     labels, the points and the obstacle boxes while a weak spring pulls it back towards its point. Labels that end
+     up away from their point get a leader line (drawn by the caller). items: { x, y, r, w, h }; returns the label
+     centres as item.lx, item.ly. */
+  I.repelLabels = (items, obstacles, bounds, { gap = 5, iters = 420 } = {}) => {
+    const B = bounds, dirs = [[1, 0], [-1, 0], [0, -1], [0, 1], [0.8, -0.6], [-0.8, -0.6], [0.8, 0.6], [-0.8, 0.6]];
+    const pts = items.map((d) => ({ x: d.x - d.r - 2, y: d.y - d.r - 2, w: 2 * d.r + 4, h: 2 * d.r + 4 })).concat(obstacles);
+    const box = (d) => ({ x: d.lx - d.w / 2 - 2, y: d.ly - d.h / 2 - 1, w: d.w + 4, h: d.h + 2 });
+    const over = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const home = (d, [ux, uy]) => [d.x + ux * (d.r + gap + d.w / 2 * Math.abs(ux) + 2), d.y + uy * (d.r + gap + d.h / 2)];
+    // start on the side with the least overlap
+    items.forEach((d, i) => {
+      let best = null;
+      dirs.forEach((u) => {
+        [d.lx, d.ly] = home(d, u);
+        const b = box(d);
+        let cost = pts.reduce((a, o, j) => a + (j === i ? 0 : over(b, o)), 0) + items.slice(0, i).reduce((a, o) => a + over(b, box(o)), 0);
+        if (b.x < B.x0 || b.x + b.w > B.x1 || b.y < B.y0 || b.y + b.h > B.y1) cost += 1e4;
+        if (!best || cost < best.cost) best = { cost, lx: d.lx, ly: d.ly, u };
+      });
+      d.lx = best.lx; d.ly = best.ly; d.u = best.u;
+    });
+    const push = (d, o, k) => {
+      const b = box(d), ox = Math.min(b.x + b.w, o.x + o.w) - Math.max(b.x, o.x), oy = Math.min(b.y + b.h, o.y + o.h) - Math.max(b.y, o.y);
+      if (ox <= 0 || oy <= 0) return 0;
+      if (ox < oy * 1.6) d.lx += (b.x + b.w / 2 < o.x + o.w / 2 ? -1 : 1) * ox * k;
+      else d.ly += (b.y + b.h / 2 < o.y + o.h / 2 ? -1 : 1) * oy * k;
+      return 1;
+    };
+    for (let it = 0; it < iters; it++) {
+      const cool = 1 - it / iters;
+      items.forEach((d, i) => {
+        const [hx, hy] = home(d, d.u);
+        d.lx += (hx - d.lx) * 0.03 * cool; d.ly += (hy - d.ly) * 0.03 * cool;
+        pts.forEach((o, j) => { if (j !== i) push(d, o, 0.55); else push(d, o, 0.9); });
+        items.forEach((o, j) => { if (j !== i) push(d, box(o), 0.5); });
+        d.lx = Math.max(B.x0 + d.w / 2 + 2, Math.min(B.x1 - d.w / 2 - 2, d.lx));
+        d.ly = Math.max(B.y0 + d.h / 2 + 1, Math.min(B.y1 - d.h / 2 - 1, d.ly));
+      });
+    }
+    return items;
+  };
+
   /* ------------------------------------------------------------ figures */
   const firstView = new IntersectionObserver((entries) => {
     entries.forEach((en) => {
