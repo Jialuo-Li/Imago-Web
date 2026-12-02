@@ -1,44 +1,109 @@
-/* Image figures: the paper's qualitative figures (rendered from its PDFs by scripts/build.py), the prompt designs,
-   and the recipe summary. Every figure shows all of its content at once; a click only enlarges it. */
+/* Image figures: the qualitative galleries, the prompt designs and the recipe summary. Every figure shows all of its
+   content at once; a click only enlarges. */
 (function () {
   "use strict";
   const I = window.Imago, P = I.P || {};
   const segHtml = (segs, cls) => segs.map((s) => (s.k ? `<span class="${cls(s.k)}">${I.esc(s.t)}</span>` : I.esc(s.t))).join("");
   const zoomBadge = () => `<span class="zoom-badge" aria-hidden="true">${I.icon("zoom")}</span>`;
 
-  /* ---------------------------------------------------------------- a figure of the paper, as an image */
-  const shot = (q, alt) => `<a class="qual fade-in" href="${q.full || q.src}" style="aspect-ratio:${q.w}/${q.h}">
-      <img src="${q.src}" width="${q.w}" height="${q.h}" alt="${I.esc(alt)}" loading="lazy" decoding="async">${zoomBadge()}</a>`;
-  const enlarge = (a, title) => a.addEventListener("click", (e) => {
-    e.preventDefault();
-    I.lightbox.open({ title, items: [{ src: a.getAttribute("href"), alt: a.querySelector("img").alt }], single: true });
+  /* ---------------------------------------------------------------- qualitative galleries
+     Every picture of the paper's qualitative figures is its own image (scripts/build.py); labels, prompts and red
+     boxes are drawn here. Everything is visible at once; a click enlarges one pair or one group. */
+  const G = P.gallery || {};
+  const segs = (prompt) => (prompt || []).map((q) => (q.hl ? `<b>${I.esc(q.t)}</b>` : I.esc(q.t))).join("");
+  const plain = (prompt) => (prompt || []).map((q) => q.t).join("");
+  const name = (label, role) => (role === "ours" ? `<i>${I.esc(label)}</i>` : I.esc(label));
+  const pill = (t) => (t.label ? `<span class="lab${t.role === "ours" || t.verdict === "good" ? " ours" : ""}">${name(t.label, t.role)}</span>` : "");
+  const badge = (t) => (t.verdict ? `<span class="verdict ${t.verdict}" aria-label="${t.verdict === "good" ? "follows the prompt" : "departs from the prompt"}">${I.icon(t.verdict === "good" ? "check" : "close")}</span>` : "");
+  const boxes = (t) => (t.boxes || []).map(([x, y, w, h]) => `<i class="rbox" style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%;width:${(w * 100).toFixed(2)}%;height:${(h * 100).toFixed(2)}%"></i>`).join("");
+  const img = (t, alt) => `<img src="${t.src}" width="${t.w}" height="${t.h}" alt="${I.esc(alt)}" loading="lazy" decoding="async">`;
+  const item = (t) => ({ src: t.full || t.src, cap: name(t.label, t.role), alt: t.label });
+  const openPair = (pr, title) => I.lightbox.open({ title, items: [item(pr.base), item(pr.ours)], note: segs(pr.prompt) });
+
+  /* a mosaic laid out as in the paper: tiles at their places in the figure, a chevron between the two tiles of a pair */
+  function mosaic(pairs, aspect, title) {
+    const el = document.createElement("div");
+    el.className = "mosaic";
+    el.style.aspectRatio = aspect;
+    const pos = (r) => `left:${(r[0] * 100).toFixed(3)}%;top:${(r[1] * 100).toFixed(3)}%;width:${(r[2] * 100).toFixed(3)}%;height:${(r[3] * 100).toFixed(3)}%`;
+    el.innerHTML = pairs.map((pr, i) => {
+      const a = pr.base.rect, b = pr.ours.rect, down = Math.abs(a[0] - b[0]) < 0.01;
+      const cx = (a[0] + a[2] / 2 + b[0] + b[2] / 2) / 2, cy = (a[1] + a[3] / 2 + b[1] + b[3] / 2) / 2;
+      return [pr.base, pr.ours].map((t) => `<a class="tile fade-in" data-p="${i}" href="${t.full || t.src}" style="${pos(t.rect)}">${img(t, t.label)}${pill(t)}</a>`).join("") +
+        `<span class="chev${down ? " down" : ""}" data-p="${i}" style="left:${(cx * 100).toFixed(3)}%;top:${(cy * 100).toFixed(3)}%">${I.icon("arrowr")}</span>`;
+    }).join("");
+    el.querySelectorAll(".tile").forEach((t) => {
+      const i = +t.dataset.p;
+      t.style.transitionDelay = `${I.dur(i * 70)}ms`;
+      I.reveal(t);
+      t.addEventListener("click", (e) => { e.preventDefault(); openPair(pairs[i], title); });
+      I.interactEl(t, {
+        enter() { el.classList.add("pairing"); el.querySelectorAll(`[data-p="${i}"]`).forEach((n) => n.classList.add("pair-on")); },
+        leave() { el.classList.remove("pairing"); el.querySelectorAll(".pair-on").forEach((n) => n.classList.remove("pair-on")); },
+      });
+    });
+    return el;
+  }
+  I.register("mosaic", (el) => {
+    const D = G[el.dataset.key];
+    if (!D) return {};
+    const title = (el.querySelector("figcaption b") || {}).innerHTML || "";
+    el.querySelector(".gal-mount").appendChild(mosaic(D.pairs, D.aspect, title));
+    return {};
   });
-  I.register("qual", (el) => {
-    const q = (P.qual || {})[el.dataset.key];
-    if (!q) return {};
-    const title = el.querySelector(".fig-title") ? el.querySelector(".fig-title").innerHTML : (el.querySelector("figcaption b") || {}).innerHTML || "";
-    const mount = el.querySelector(".qual-mount");
-    mount.innerHTML = shot(q, mount.closest("figure").querySelector("figcaption").textContent.trim());
-    enlarge(mount.querySelector(".qual"), title);
+  /* the visual-appeal mosaics of the four models, two per row */
+  I.register("appealGrid", (el) => {
+    const mount = el.querySelector(".gal-mount"), A = G.appeal;
+    if (!A) return {};
+    mount.classList.add("appeal-grid");
+    Object.keys(A).forEach((k) => {
+      const D = A[k], cell = document.createElement("div");
+      cell.className = "cell";
+      cell.innerHTML = `<p class="lab-line"><b><i>${I.esc(D.model)}</i></b> and ${I.esc(D.base)}</p>`;
+      cell.appendChild(mosaic(D.pairs, D.aspect, `<i>${I.esc(D.model)}</i> and ${I.esc(D.base)}`));
+      mount.appendChild(cell);
+    });
+    return {};
+  });
+
+  /* a base / Imago pair with its prompt */
+  const pairCard = (pr, big) => `<figure class="pcard${big ? " big" : ""}"><a class="imgs" href="${pr.ours.full || pr.ours.src}">
+      ${[pr.base, pr.ours].map((t) => `<span class="gtile">${img(t, `${t.label}: ${plain(pr.prompt)}`)}${boxes(t)}${pill(t)}${badge(t)}</span>`).join("")}
+      <span class="chev">${I.icon("arrowr")}</span></a>
+      ${pr.prompt && pr.prompt.length ? `<figcaption class="prompt">${segs(pr.prompt)}</figcaption>` : ""}</figure>`;
+  /* groups of three pairs (one large, two small), as the paper arranges them: prompt-length regimes, error types */
+  I.register("pairGroups", (el) => {
+    const D = G[el.dataset.key];
+    if (!D) return {};
+    const mount = el.querySelector(".gal-mount"), REG = { short: "var(--short)", medium: "var(--medium)", long: "var(--long)" };
+    const TINT = ["var(--c-sampling)", "var(--c-reward)", "var(--c-eval)", "var(--c-recipe)"];
+    mount.innerHTML = D.groups.map((g, gi) => {
+      const head = g.regime ? `<span class="chip" style="color:${REG[g.regime]};background:color-mix(in srgb, ${REG[g.regime]} 13%, #fff)">${I.esc(g.title)} prompts</span><span class="sub">${I.esc(g.bench)}</span>`
+        : `<span class="chip num" style="background:${TINT[gi % TINT.length]}">${I.esc(g.n)}</span><span class="ttl">${I.esc(g.title)}</span>`;
+      const [first, ...rest] = g.pairs;
+      return `<div class="pgroup fade-in"><p class="pgroup-head">${head}</p><div class="pgrid">${pairCard(first, true)}<div class="side">${rest.map((p) => pairCard(p, false)).join("")}</div></div></div>`;
+    }).join("");
+    const all = D.groups.flatMap((g) => g.pairs.map((p) => ({ p, title: g.regime ? `${I.esc(g.title)} prompts · ${I.esc(g.bench)}` : I.esc(g.title) })));
+    mount.querySelectorAll(".pcard .imgs").forEach((a, i) => a.addEventListener("click", (e) => { e.preventDefault(); openPair(all[i].p, all[i].title); }));
     mount.querySelectorAll(".fade-in").forEach((n) => I.reveal(n));
     return {};
   });
-  /* several figures of the paper side by side: data-keys="a,b,..." data-labels="x|y|..." */
-  I.register("qualGrid", (el) => {
-    const keys = el.dataset.keys.split(","), labels = (el.dataset.labels || "").split("|");
-    const mount = el.querySelector(".qual-mount");
-    mount.classList.add("qual-grid");
-    mount.innerHTML = keys.map((k, i) => {
-      const q = (P.qual || {})[k];
-      if (!q) return "";
-      const [ours, base] = (labels[i] || "").split(" · ");
-      return `<div class="cell"><p class="lab"><b>${I.esc(ours || "")}</b>${base ? ` and ${I.esc(base)}` : ""}</p>${shot(q, labels[i] || k)}</div>`;
-    }).join("");
-    mount.querySelectorAll(".qual").forEach((a, i) => {
-      a.style.transitionDelay = `${I.dur(i * 90)}ms`;
-      enlarge(a, I.esc(labels[i] || ""));
-      I.reveal(a);
-    });
+  /* the same prompt after RL with each reward: one row per prompt, one column per reward */
+  I.register("rewardGrid", (el) => {
+    const D = G.reward;
+    if (!D) return {};
+    const mount = el.querySelector(".gal-mount"), cols = D.columns[0].groups[0].tiles.map((t) => t.label);
+    const TINT = ["var(--c-sampling)", "var(--c-reward)"];
+    const head = `<div class="rrow rhead">${cols.map((c) => `<span class="${c === "ProbScore" ? "ours" : c === "HPSv3" ? "bad" : ""}">${I.esc(c)}</span>`).join("")}</div>`;
+    mount.innerHTML = D.columns.map((c, ci) => `<div class="rsec fade-in"><p class="pgroup-head"><span class="chip" style="background:${TINT[ci % 2]}">${I.esc(c.title)}</span></p>${head}` +
+      c.groups.map((g) => `<div class="rgroup"><a class="rrow" href="${g.tiles[g.tiles.length - 1].full || ""}">${g.tiles.map((t) => `<span class="gtile${t.verdict ? " " + t.verdict : ""}">${img(t, `${t.label}: ${plain(g.prompt)}`)}${boxes(t)}${badge(t)}</span>`).join("")}</a>
+        <p class="prompt"><span class="mtag">${I.esc(g.model)}</span>${segs(g.prompt)}</p></div>`).join("") + `</div>`).join("");
+    const groups = D.columns.flatMap((c) => c.groups.map((g) => ({ g, title: I.esc(c.title) })));
+    mount.querySelectorAll(".rgroup .rrow").forEach((a, i) => a.addEventListener("click", (e) => {
+      e.preventDefault();
+      I.lightbox.open({ title: `${groups[i].title} · ${I.esc(groups[i].g.model)}`, items: groups[i].g.tiles.map(item), note: segs(groups[i].g.prompt) });
+    }));
+    mount.querySelectorAll(".fade-in").forEach((n) => I.reveal(n));
     return {};
   });
 

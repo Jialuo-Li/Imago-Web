@@ -104,12 +104,13 @@
       const val = (p) => (key === "mean" ? p.y : col(p.name, key));
       const vals = D.points.map(val), best = d3.max(D.points.filter((p) => p.kind !== "proprietary"), val);
       if (key === "mean") return { key, dec, val, domain: D.yRange, ticks: D.yTicks, title: "Compositional score", sota: D.sota.y, sotaLabel: D.sota.label };
-      const lo = d3.min(vals), hi = d3.max(vals), pad = (hi - lo) * 0.09;
-      const sc = d3.scaleLinear().domain([lo - pad, hi + pad * 1.6]).nice(6);
-      return { key, dec, val, domain: sc.domain(), ticks: sc.ticks(6), title: `${b.name} (${b.scale})`, sota: best, sotaLabel: `Open-Source SOTA: ${f(best, dec)}` };
+      const lo = d3.min(vals), hi = d3.max(vals), pad = (hi - lo) * 0.08, dom = [lo - pad, hi + pad * 1.7];
+      return { key, dec, val, domain: dom, ticks: d3.ticks(dom[0], dom[1], 6), title: `${b.name} (${b.scale})`, name: b.name, sota: best, sotaLabel: `Open-Source SOTA: ${f(best, dec)}` };
     }
     function draw(mode) {
       const Q = metric(), anim = mode === "build", morph = mode === "morph" && last;
+      const ttl = el.querySelector(".fig-title");
+      if (ttl) ttl.textContent = `${Q.name ? Q.name + " score" : "Compositional score"} versus release date`;
       const narrow = mount.clientWidth < 640, H = narrow ? 400 : 480;
       const { svg, W } = canvas(mount, H), m = { l: 50, r: 10, t: 14, b: 46 };
       const x = d3.scaleLinear().domain([0, 1]).range([m.l + 10, W - m.r - 10]), y = d3.scaleLinear().domain(Q.domain).range([H - m.b, m.t]);

@@ -57,8 +57,8 @@
 <!-- ===================================================================== opening -->
 <p class="tagline"><i>Imago</i> is an online reinforcement learning (RL) post-training recipe for compositional text-to-image (T2I) generation. It lifts open-source T2I models from 2B to 8B parameters without sacrificing visual appeal.</p>
 
-<figure class="plain" id="fig-gallery" data-fig="qual" data-key="gallery">
-  <div class="qual-mount"></div>
+<figure class="plain" id="fig-gallery" data-fig="mosaic" data-key="hero">
+  <div class="gal-mount"></div>
   <figcaption><b>Base models and their <i>Imago</i> counterparts.</b> Each pair uses the same prompt and identical initial noise.</figcaption>
 </figure>
 
@@ -190,13 +190,13 @@
 
   <p>Preference-trained rewards are prone to reward hacking instead: HPSv3 adds subjects the prompt never asked for, or overrides the requested style, to raise its aesthetic score.</p>
 
-  <figure class="plain" id="fig-hack" data-fig="qual" data-key="reward">
+  <figure class="plain" id="fig-hack" data-fig="rewardGrid">
     <div class="fig-head">
       <h4 class="fig-title">The same prompts after RL with each reward</h4>
-      <div class="fig-tools"><span class="hint">Click to enlarge</span></div>
+      <div class="fig-tools"><span class="hint">Click a pair to enlarge</span></div>
     </div>
-    <div class="qual-mount"></div>
-    <figcaption><b>Preference-trained rewards hack visual appeal; ProbScore keeps to the prompt.</b> Red boxes mark unprompted subjects and overridden styles.</figcaption>
+    <div class="gal-mount"></div>
+    <figcaption><b>Preference-trained rewards hack visual appeal; ProbScore keeps to the prompt.</b> Each row is one prompt after RL with each reward; red boxes mark what HPSv3 adds or overrides.</figcaption>
   </figure>
 
   <h3>What does not help: prompt likelihood and larger backbones</h3>
@@ -396,30 +396,30 @@
     <figcaption><b><i>Imago</i> improves every base model and leads the open-source models at 6B and 8B.</b> Seven compositional benchmarks grouped by prompt length, on their native scales; Mean and Avg. are unweighted means normalized to 0–100. Visual appeal is the mean PickScore on 200 DrawBench prompts. Bold marks the best score per block. The dots place each model's mean on a common scale; on an <i>Imago</i> row the line starts at its base model.</figcaption>
   </figure>
 
-  <figure class="plain" id="fig-regimes" data-fig="qual" data-key="regimes">
+  <figure class="plain" id="fig-regimes" data-fig="pairGroups" data-key="regimes">
     <div class="fig-head">
       <h4 class="fig-title">Compositional fidelity across prompt lengths</h4>
-      <div class="fig-tools"><span class="hint">Click to enlarge</span></div>
+      <div class="fig-tools"><span class="hint">Click a pair to enlarge</span></div>
     </div>
-    <div class="qual-mount"></div>
-    <figcaption><b><i>Imago</i> corrects the base models' compositional errors in every prompt-length regime.</b> Red boxes and red phrases mark what the base model misses.</figcaption>
+    <div class="gal-mount"></div>
+    <figcaption><b><i>Imago</i> corrects the base models' compositional errors in every prompt-length regime.</b> Each pair shows a base model and its <i>Imago</i> counterpart; red boxes and red phrases mark what the base model misses.</figcaption>
   </figure>
 
-  <figure class="plain" id="fig-errors" data-fig="qual" data-key="errors">
+  <figure class="plain" id="fig-errors" data-fig="pairGroups" data-key="errors">
     <div class="fig-head">
       <h4 class="fig-title">Compositional fidelity by error type</h4>
-      <div class="fig-tools"><span class="hint">Click to enlarge</span></div>
+      <div class="fig-tools"><span class="hint">Click a pair to enlarge</span></div>
     </div>
-    <div class="qual-mount"></div>
+    <div class="gal-mount"></div>
     <figcaption><b>Entity omission, attribute misbinding, spatial relation reversal, and object counting.</b> Base models and <i>Imago</i> on prompts from T2I-CompBench and TIIF-Bench.</figcaption>
   </figure>
 
-  <figure class="plain" id="fig-appeal" data-fig="qualGrid" data-keys="appeal2b,appeal4b,appeal6b,appeal8b" data-labels="Imago-2B · SANA-1.5-1.6B|Imago-4B · FLUX.2-Klein-Base-4B|Imago-6B · Z-Image|Imago-8B · ERNIE-Image">
+  <figure class="plain" id="fig-appeal" data-fig="appealGrid">
     <div class="fig-head">
       <h4 class="fig-title">Visual appeal at all four scales</h4>
-      <div class="fig-tools"><span class="hint">Click to enlarge</span></div>
+      <div class="fig-tools"><span class="hint">Click a pair to enlarge</span></div>
     </div>
-    <div class="qual-mount"></div>
+    <div class="gal-mount"></div>
     <figcaption><b><i>Imago</i> preserves or improves visual appeal.</b> Each <i>Imago</i> model next to its base model, across styles and aspect ratios.</figcaption>
   </figure>
 
