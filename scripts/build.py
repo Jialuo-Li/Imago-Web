@@ -11,12 +11,17 @@ Two read-only sources:
                              is a git checkout its files are read at the committed HEAD, so edits in progress never
                              reach the page.
       sections/**.tex        every table, parsed cell by cell, and the corpus sizes of Sec. 5.1
-      fig/*.pdf              the qualitative figures, rendered to WebP; Fig. 9 (text, highlights, images)
+      fig/*.pdf              the qualitative figures, taken apart into pictures, labels, prompts and red boxes
+                             (scripts/gallery.py); Fig. 9 (text, highlights, images)
   * scripts/sources/*.json   snapshots of the data behind the paper's plots; "_source" in each file says where it
-                             comes from and how it was checked against the figure
+                             comes from and how it was checked against the figure (gallery.json: the gallery
+                             pictures that were cut from their originals)
 
-Output: static/data/paper-data.js (window.PAPER; one function below per key) and static/img/{qual,corpus}/*.webp.
-The script stops with a message when a table or a snapshot does not have the shape it expects.
+Output: static/data/paper-data.js (window.PAPER; one function below per key, the galleries in scripts/gallery.py)
+and static/img/{gallery,corpus}/. The pictures of the galleries that are already in static/img/gallery are kept as
+long as they show what the paper's PDFs show (they hold the original pictures, larger than the PDFs embed them); the
+others are written from the PDFs.
+The script stops with a message when a table, a figure or a snapshot does not have the shape it expects.
 scripts/check_data.py re-derives what can be re-derived from the result and compares it with the paper.
 """
 from __future__ import annotations
@@ -34,6 +39,8 @@ from pathlib import Path
 import numpy as np
 import pymupdf
 from PIL import Image
+
+import gallery                     # scripts/gallery.py: the qualitative figures as data
 
 WEB = Path(__file__).resolve().parent.parent
 SOURCES = Path(__file__).resolve().parent / "sources"
@@ -425,7 +432,7 @@ def corpus(paper: Paper) -> dict:
 
     total, words = find(r"roughly \$(\d+)\$M prompts averaging \$(\d+)\$ words")
     unique, = find(r"retain \$(\d+)\$K unique candidates")
-    kept, = find(r"refined set of \$(\d+)\$K prompts designated")
+    kept, = find(r"refined set of (?:about )?\$(\d+)\$K prompts designated")
     long_words, = find(r"into four parallel prompts averaging roughly \$(\d+)\$ words")
     return {"funnel": [{"n": f"{total}M", "what": f"Fine-T2I prompts, averaging {words} words"},
                        {"n": f"{unique}K", "what": "unique candidates after similarity-aware deduplication"},
@@ -711,40 +718,9 @@ def teaser(src: dict) -> dict:
             "arrows": src["arrows"]}
 
 
-# -------------------------------------------------------------------------------- qualitative figures
-QUAL = {"gallery": "imago_gallery", "reward": "qual_reward", "regimes": "qual_regimes", "errors": "qual_errors",
-        "appeal2b": "qual_appeal_2b", "appeal4b": "qual_appeal_4b", "appeal6b": "qual_appeal_6b",
-        "appeal8b": "qual_appeal_8b"}                             # key on the page: file in the paper's fig/
-QUAL_WIDTH, QUAL_FULL_WIDTH, QUAL_QUALITY = 1760, 2640, 82
-
-
-def qual(paper: Paper, write_images: bool) -> dict:
-    """Each qualitative figure of the paper as an image: `src` at 1760 px wide, `full` at 2640 px for the enlarged
-    view. The page is rasterized at twice the larger size and reduced, which keeps the small text clean."""
-    out = {}
-    for key, name in QUAL.items():
-        doc = paper.pdf(name)
-        expect(len(doc) == 1, f"fig/{name}.pdf has {len(doc)} pages, expected one")
-        page = doc[0]
-        aspect = page.rect.height / page.rect.width
-        sizes = {"": (QUAL_WIDTH, round(QUAL_WIDTH * aspect)),
-                 "@2x": (QUAL_FULL_WIDTH, round(QUAL_FULL_WIDTH * aspect))}
-        if write_images:
-            zoom = 2 * QUAL_FULL_WIDTH / page.rect.width
-            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
-            big = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            for suffix, size in sizes.items():
-                path = WEB / "static" / "img" / "qual" / f"{key}{suffix}.webp"
-                path.parent.mkdir(parents=True, exist_ok=True)
-                big.resize(size, Image.LANCZOS).save(path, "WEBP", quality=QUAL_QUALITY, method=6)
-        out[key] = {"src": f"static/img/qual/{key}.webp", "full": f"static/img/qual/{key}@2x.webp",
-                    "w": sizes[""][0], "h": sizes[""][1]}
-    return out
-
-
 # ------------------------------------------------------------------------------------------------------- main
-def build(paper: Paper, write_images: bool) -> dict:
-    """window.PAPER."""
+def build(paper: Paper, write_images: bool, report: dict | None = None) -> dict:
+    """window.PAPER. `report` receives what happened to the pictures of the galleries."""
     cross = source("cross_model", ["models", "judge", "rewards", "probscore"])
     tab10 = tex_table(paper.text("sections/appendix/eval_details.tex"), "tab:eval_generation_settings")
     listed = [row.text(i) for row in tab10[1:] for i in (0, 4)]
@@ -754,6 +730,9 @@ def build(paper: Paper, write_images: bool) -> dict:
 
     rl = reward_rl(paper)
     runs = recipe(paper)
+    pictures, counts = gallery.gallery(paper, write_images)
+    if report is not None:
+        report.update(counts)
     return {
         "meta": {"paperCommit": paper.commit, "built": datetime.date.today().isoformat()},
         "benchmarks": benchmarks(paper, cross),
@@ -777,7 +756,7 @@ def build(paper: Paper, write_images: bool) -> dict:
         "main": main_table(paper, runs),
         "teaser": teaser(source("teaser", ["xRange", "yRange", "points", "arrows"])),
         "recipe": runs,
-        "qual": qual(paper, write_images),
+        "gallery": pictures,
     }
 
 
@@ -786,13 +765,18 @@ def main() -> None:
     ap.add_argument("--no-images", action="store_true", help="write the data file only")
     args = ap.parse_args()
     paper = Paper(source_dir("IMAGO_PAPER", "the paper's LaTeX repository (sections/*.tex, fig/*.pdf)"))
-    data = build(paper, not args.no_images)
+    tiles: dict = {}
+    data = build(paper, not args.no_images, tiles)
     OUT_JS.parent.mkdir(parents=True, exist_ok=True)
     OUT_JS.write_text("/* Generated by scripts/build.py from the paper sources. Do not edit by hand. */\n"
                       "window.PAPER = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
     print(f"wrote {OUT_JS.relative_to(WEB)} ({OUT_JS.stat().st_size / 1024:.1f} KB) "
           f"from the paper at {paper.commit or 'its working files'}"
-          + ("" if args.no_images else f", {2 * len(QUAL)} figure images and the Fig. 9 images"))
+          + ("" if args.no_images else " and the Fig. 9 images"))
+    print(f"gallery: {tiles['tiles']} tiles; {tiles['original']} kept at the resolution of the original pictures, "
+          f"{tiles['embedded']} kept as embedded in the PDFs, {tiles['written']} "
+          + ("differ from the PDFs and are not written (--no-images)" if args.no_images else "written from the PDFs")
+          + (f"; removed {tiles['removed']} files that no tile uses" if tiles.get("removed") else ""))
 
 
 if __name__ == "__main__":
