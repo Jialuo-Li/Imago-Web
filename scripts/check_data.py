@@ -3,7 +3,8 @@
 
     python scripts/check_data.py
 
-Reads the generated data file, the snapshots in scripts/sources and the paper (IMAGO_PAPER, as scripts/build.py).
+Reads the generated data file, the snapshots in scripts/sources and the paper (IMAGO_PAPER, as scripts/build.py),
+and for the galleries the pictures in static/img/gallery, which are compared with the paper's figure PDFs.
 Each line of the report is one check:
 
     ok    the data agree with the paper
@@ -12,15 +13,20 @@ Each line of the report is one check:
 """
 from __future__ import annotations
 
+import collections
 import json
 import re
+import struct
 import sys
 from pathlib import Path
 
 import numpy as np
+import pymupdf
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build as B  # noqa: E402
+import gallery as G  # noqa: E402
 
 KEYS = B.BENCH_KEYS
 MODELS = ("flux", "zimage", "sana")
@@ -387,6 +393,274 @@ def images(P: dict) -> None:
           "the figures rendered as whole pages (qual, static/img/qual) are gone; the galleries replace them")
 
 
+# ------------------------------------------------------------------------- Figs. 3 and 21-27: the galleries
+GALLERY_TILES = {"hero": 14, "reward": 30, "regimes": 18, "errors": 24,
+                 "appeal2b": 20, "appeal4b": 20, "appeal6b": 20, "appeal8b": 20}
+FIG_NO = {"hero": "Fig. 3", "reward": "Fig. 21", "regimes": "Fig. 22", "errors": "Fig. 23",
+          "appeal2b": "Fig. 24", "appeal4b": "Fig. 25", "appeal6b": "Fig. 26", "appeal8b": "Fig. 27"}
+SHOWN = 12.0      # largest difference between a tile's file and the rendered page (see `seen`)
+
+
+def webp_chunks(path: Path) -> list[str]:
+    """The chunks of a WebP file; 'VP8 ' or 'VP8L' alone is picture data without EXIF, ICC profile or XMP."""
+    data = path.read_bytes()
+    out, i = [], 12
+    while data[:4] == b"RIFF" and data[8:12] == b"WEBP" and i + 8 <= len(data):
+        size = struct.unpack("<I", data[i + 4:i + 8])[0]
+        out.append(data[i:i + 4].decode("latin1"))
+        i += 8 + size + (size & 1)
+    return out
+
+
+def drawn(page) -> tuple[int, int, int]:
+    """Counted in a figure's PDF without looking at its tiles: rectangles stroked in the figure's red, and the small
+    round shapes filled in the red of the cross badge and in the blue of the check badge."""
+    def painted(paint, colour) -> bool:
+        return paint is not None and all(abs(a - b) < 0.02 for a, b in zip(paint, colour))
+
+    boxes = crosses = checks = 0
+    for g in page.get_drawings():
+        r = g["rect"]
+        circle = abs(r.width - r.height) < 0.3 and r.width < 14 and all(item[0] == "c" for item in g["items"])
+        boxes += painted(g.get("color"), G.RED) and g.get("fill") is None and [i[0] for i in g["items"]] == ["re"]
+        crosses += circle and painted(g.get("fill"), G.RED)
+        checks += circle and painted(g.get("fill"), G.BLUE)
+    return boxes, crosses, checks
+
+
+def overlays(page) -> list:
+    """What a figure draws besides its pictures, as rectangles: lines of text, shapes, and for an outlined rectangle
+    its four sides."""
+    out = [pymupdf.Rect(line["bbox"]) for block in page.get_text("dict")["blocks"] for line in block.get("lines", [])]
+    for g in page.get_drawings():
+        r, w = g["rect"], (g.get("width") or 0) / 2 + 0.3
+        if g.get("fill") is None and [i[0] for i in g["items"]] == ["re"]:
+            out += [pymupdf.Rect(r.x0 - w, y - w, r.x1 + w, y + w) for y in (r.y0, r.y1)]
+            out += [pymupdf.Rect(x - w, r.y0 - w, x + w, r.y1 + w) for x in (r.x0, r.x1)]
+        else:
+            out.append(pymupdf.Rect(r.x0 - w, r.y0 - w, r.x1 + w, r.y1 + w))
+    return out
+
+
+def seen(page, rect, drawn_over: list, picture: Image.Image) -> float:
+    """How far a picture is from what the rendered page shows in `rect`: G.difference (mean absolute difference at
+    64 px) over the pixels that nothing else is drawn on. The page's own rendering of a small embedded image differs
+    from that image by up to 4; a tile's file by up to 8; another picture by 22 or more."""
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(8, 8), clip=rect, alpha=False)
+    page_shows = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+    w, h = G.fit(page_shows.size, G.COMPARE_SIDE)
+    free = np.ones((h, w), dtype=bool)
+    for o in drawn_over:
+        cut = o & rect
+        if not cut.is_empty and abs(cut) < 0.5 * abs(rect):          # not the page's background
+            x0, x1 = (cut.x0 - rect.x0) / rect.width * w, (cut.x1 - rect.x0) / rect.width * w
+            y0, y1 = (cut.y0 - rect.y0) / rect.height * h, (cut.y1 - rect.y0) / rect.height * h
+            free[max(int(y0) - 1, 0):int(np.ceil(y1)) + 1, max(int(x0) - 1, 0):int(np.ceil(x1)) + 1] = False
+    a, b = (np.asarray(im.convert("RGB").resize((w, h), Image.LANCZOS), dtype=np.int16)
+            for im in (page_shows, picture))
+    return float(np.abs(a - b).mean(axis=2)[free].mean()) if free.any() else float("inf")
+
+
+def text_sizes(page) -> tuple[int, int]:
+    """Characters (without spaces) of a figure's prompts, and of their highlighted phrases, counted in the PDF."""
+    total = red = 0
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            for s in line["spans"]:
+                if "Italic" in s["font"]:
+                    n = len("".join(s["text"].split()))
+                    total, red = total + n, red + n * (s["color"] == 0xDB2121)
+    return total, red
+
+
+def gallery(P: dict, paper: B.Paper) -> None:
+    if "gallery" not in P:
+        report("FAIL", "galleries: paper-data.js has no gallery; run scripts/build.py")
+        return
+    gal = P["gallery"]
+    entries = G.tile_entries(gal)
+    per_fig = collections.Counter(G.tile_id(e).split("/")[0] for e in entries)
+    check(dict(per_fig) == GALLERY_TILES and len({e["src"] for e in entries}) == len(entries) == 166,
+          "galleries: 166 tiles: " + ", ".join(f"{FIG_NO[k]} {n}" for k, n in GALLERY_TILES.items()),
+          str(dict(per_fig)))
+
+    # The shape of each gallery.
+    pairs = {"hero": gal["hero"]["pairs"],
+             "regimes": [p for g in gal["regimes"]["groups"] for p in g["pairs"]],
+             "errors": [p for g in gal["errors"]["groups"] for p in g["pairs"]],
+             **{f"appeal{k}": a["pairs"] for k, a in gal["appeal"].items()}}
+    check({k: len(v) for k, v in pairs.items()} == {"hero": 7, "regimes": 9, "errors": 12, "appeal2b": 10,
+                                                    "appeal4b": 10, "appeal6b": 10, "appeal8b": 10}
+          and [len(g["pairs"]) for g in gal["regimes"]["groups"]] == [3, 3, 3]
+          and [len(g["pairs"]) for g in gal["errors"]["groups"]] == [3, 3, 3, 3],
+          "galleries: 7 pairs in Fig. 3, three bands of three pairs in Fig. 22, four error types of three pairs in "
+          "Fig. 23, ten pairs in each of Figs. 24-27")
+    wrong = [f"{k} pair {i + 1}" for k, ps in pairs.items() for i, p in enumerate(ps)
+             if not (p["base"]["role"] == "base" and p["ours"]["role"] == "ours" and p["base"]["label"]
+                     and p["ours"]["label"] and p["base"]["rect"][2:] == p["ours"]["rect"][2:]
+                     and (p["base"]["rect"][0], p["base"]["rect"][1]) < (p["ours"]["rect"][0], p["ours"]["rect"][1]))]
+    check(not wrong, "galleries: every pair has its base tile and its Imago tile, labelled, of the same size, the "
+                     "base tile to the left or above", ", ".join(wrong))
+    base_of = {r["model"]: r["base"] for r in P["recipe"]}
+    wrong = [f"{k}: {p['base']['label']} / {p['ours']['label']}" for k, ps in pairs.items() for p in ps
+             if not base_of.get(p["ours"]["label"], "?").startswith(p["base"]["label"])]
+    check(not wrong, "galleries: every pair shows an Imago model beside its own base model (Tab. 24; the labels "
+                     "shorten SANA-1.5-1.6B and FLUX.2-Klein-Base-4B)", "; ".join(wrong))
+    per_model = {k: collections.Counter(p["ours"]["label"] for p in pairs[k]) for k in ("hero", "regimes", "errors")}
+    report("note", "pairs per Imago model: " + "; ".join(
+        f"{FIG_NO[k]} " + ", ".join(f"{m} {n}" for m, n in sorted(c.items())) for k, c in per_model.items()))
+    check(all(a["model"] == f"Imago-{k.upper()}" and a["base"] == base_of.get(a["model"])
+              and all(p["ours"]["label"] == a["model"] for p in a["pairs"]) for k, a in gal["appeal"].items()),
+          "Figs. 24-27: model and base model as in the captions and in Tab. 24: "
+          + ", ".join(f"{a['model']} / {a['base']}" for a in gal["appeal"].values()))
+
+    cols = gal["reward"]["columns"]
+    groups = [g for c in cols for g in c["groups"]]
+    check([len(c["groups"]) for c in cols] == [3, 3] and all(c["title"] for c in cols)
+          and all([t["label"] for t in g["tiles"]] == G.REWARDS and all(t["role"] == "reward" for t in g["tiles"])
+                  for g in groups),
+          f"Fig. 21: two columns ({' / '.join(c['title'] for c in cols)}) of three groups; every group shows "
+          f"{', '.join(G.REWARDS)}")
+    check(all([t["verdict"] for t in g["tiles"]] == [None, None, None, "bad", "good"]
+              and [len(t["boxes"]) for t in g["tiles"]] == [0, 0, 0, 1, 0] for g in groups),
+          "Fig. 21: in every group HPSv3 carries the cross and one red box, ProbScore the check")
+    check(all(g["model"] in base_of.values() for g in groups),
+          "Fig. 21: the base model named beside each group is one of Tab. 24: "
+          + ", ".join(g["model"] for g in groups))
+    frames = [g["tiles"][3]["boxes"][0] for g in groups if g["tiles"][3]["boxes"][0][2] > 0.95
+              and g["tiles"][3]["boxes"][0][3] > 0.95]
+    report("note", f"Fig. 21: in {len(frames)} of {len(groups)} groups the red box frames the whole HPSv3 tile (the "
+                   f"groups of '{cols[1]['title']}'); it is kept as a box of nearly the tile's size")
+    check([g["regime"] for g in gal["regimes"]["groups"]] == G.REGIMES
+          and [g["bench"] for g in gal["regimes"]["groups"]] == [b["name"] for b in P["benchmarks"]
+                                                                  if b["key"] in ("tiif", "core", "lbt")]
+          and [b["regime"] for b in P["benchmarks"] if b["key"] in ("tiif", "core", "lbt")] == G.REGIMES,
+          "Fig. 22: the bands are short, medium and long, each named after a benchmark of that regime in Tab. 11: "
+          + ", ".join(g["bench"] for g in gal["regimes"]["groups"]))
+    check(all(p["base"]["boxes"] and p["ours"]["boxes"] for p in pairs["regimes"]),
+          "Fig. 22: both tiles of every pair carry a red box")
+    check([g["n"] for g in gal["errors"]["groups"]] == ["01", "02", "03", "04"]
+          and all(g["title"] for g in gal["errors"]["groups"])
+          and all(p["base"]["verdict"] == "bad" and p["ours"]["verdict"] == "good" for p in pairs["errors"]),
+          "Fig. 23: four numbered error types (" + ", ".join(g["title"] for g in gal["errors"]["groups"])
+          + "); every base tile carries the cross, every Imago tile the check")
+    for k in ("regimes", "errors"):
+        first = [g["pairs"][0]["base"]["rect"][2] > 1.3 * max(p["base"]["rect"][2] for p in g["pairs"][1:])
+                 for g in gal[k]["groups"]]
+        check(all(first), f"{FIG_NO[k]}: the first pair of every group is its large one")
+
+    # Labels, prompts, boxes and badges against the PDFs, counted without the structure.
+    prompts = {"reward": [g["prompt"] for g in groups], "regimes": [p["prompt"] for p in pairs["regimes"]],
+               "errors": [p["prompt"] for p in pairs["errors"]]}
+    for key, name in G.FIGURES.items():
+        page = paper.pdf(name)[0]
+        mine = [e for e in entries if G.tile_id(e).startswith(key + "/")]
+        found = [text for text, _, _ in labels(paper, name)]
+        missing = [e["label"] for e in mine if not e["label"] or e["label"] not in found]
+        boxes, bad, good = (sum(len(e["boxes"]) for e in mine), sum(e["verdict"] == "bad" for e in mine),
+                            sum(e["verdict"] == "good" for e in mine))
+        in_pdf = drawn(page)
+        ok = not missing and (boxes, bad, good) == in_pdf
+        message = (f"{FIG_NO[key]}: every tile carries a label printed in the figure; {boxes} red boxes, {bad} "
+                   f"crosses and {good} checks as drawn in the PDF")
+        if key in prompts:
+            text = ["".join("".join(seg["t"].split()) for seg in pr) for pr in prompts[key]]
+            red = ["".join("".join(seg["t"].split()) for seg in pr if seg["hl"]) for pr in prompts[key]]
+            sizes = text_sizes(page)
+            ok = ok and all(text) and (sum(map(len, text)), sum(map(len, red))) == sizes
+            message += (f"; {len(text)} prompts, none empty, with the {sizes[0]} characters of the figure's italic "
+                        f"text, {sizes[1]} of them highlighted")
+            plain = [i + 1 for i, r in enumerate(red) if not r]
+            if plain:
+                report("note", f"{FIG_NO[key]}: no phrase is highlighted in prompt {', '.join(map(str, plain))} (in "
+                               "reading order of the data); the figure prints it plain")
+        check(ok, message, f"labels not printed: {missing}; data {(boxes, bad, good)}, PDF {in_pdf}")
+
+    # Geometry.
+    stated = {"hero": gal["hero"]["aspect"], **{f"appeal{k}": a["aspect"] for k, a in gal["appeal"].items()}}
+    pages = {key: paper.pdf(G.FIGURES[key])[0].rect for key in stated}
+    check(all(abs(stated[k] - pages[k].width / pages[k].height) < 6e-4 for k in stated),
+          "Fig. 3 and Figs. 24-27: aspect is the page's width / height: "
+          + ", ".join(sorted({f"{v:g}" for v in stated.values()}, reverse=True)))
+    wrong = [G.tile_id(e) for e in entries
+             if not (all(0 <= v <= 1 for v in e["rect"]) and e["rect"][0] + e["rect"][2] <= 1.0005
+                     and e["rect"][1] + e["rect"][3] <= 1.0005
+                     and all(len(b) == 4 and min(b) >= 0 and b[2] > 0 and b[3] > 0 and b[0] + b[2] <= 1.0005
+                             and b[1] + b[3] <= 1.0005 for b in e["boxes"]))]
+    check(not wrong, f"galleries: every tile lies on its page and all {sum(len(e['boxes']) for e in entries)} red "
+                     "boxes lie inside their tiles (fractions in [0, 1])", ", ".join(wrong))
+    overlap = []
+    for key in G.FIGURES:
+        mine = [e for e in entries if G.tile_id(e).startswith(key + "/")]
+        for i, a in enumerate(mine):
+            for b in mine[i + 1:]:
+                w = min(a["rect"][0] + a["rect"][2], b["rect"][0] + b["rect"][2]) - max(a["rect"][0], b["rect"][0])
+                h = min(a["rect"][1] + a["rect"][3], b["rect"][1] + b["rect"][3]) - max(a["rect"][1], b["rect"][1])
+                if w > 2e-4 and h > 2e-4:
+                    overlap.append(f"{G.tile_id(a)} and {G.tile_id(b)}")
+    check(not overlap, "galleries: no two tiles of a figure overlap", ", ".join(overlap))
+
+    # The files: present, of the stated size, pixels only, and showing what the PDF shows.
+    data, tiles = G.structure(paper)
+    by_name = {name: (fig, tile) for _, name, fig, tile in tiles}
+    wrong, sizes, worst, shown, lowres, drawn_over = [], collections.defaultdict(list), {}, {}, [], {}
+    for e in entries:
+        name = G.tile_id(e)
+        key = name.split("/")[0]
+        src, full = B.WEB / e["src"], B.WEB / e["full"]
+        if e["src"] != f"{G.DIR}/{name}.webp" or e["full"] != f"{G.DIR}/{name}@2x.webp" or name not in by_name:
+            wrong.append(f"{name}: file names")
+            continue
+        if not (src.is_file() and full.is_file()):
+            wrong.append(f"{name}: a file is missing")
+            continue
+        fig, tile = by_name[name]
+        picture = G.embedded(fig, tile)
+        with Image.open(src) as a, Image.open(full) as b:
+            if not (a.size == (e["w"], e["h"]) and max(a.size) <= G.SRC_SIDE and max(b.size) <= G.FULL_SIDE
+                    and (a.size, b.size) == G.file_sizes(b.size) and a.format == b.format == "WEBP"):
+                wrong.append(f"{name}: sizes {a.size} and {b.size}, stated {e['w']}x{e['h']}")
+            if not all(webp_chunks(f) in (["VP8 "], ["VP8L"]) for f in (src, full)):
+                wrong.append(f"{name}: a file holds more than its pixels")
+            if (b.size != G.file_sizes(picture.size)[1]) if e["lowres"] else (
+                    b.width * b.height < picture.width * picture.height and max(b.size) < G.FULL_SIDE):
+                wrong.append(f"{name}: lowres is {e['lowres']}, its full file {b.size}, the embedded picture "
+                             f"{picture.size}")
+            lowres += [name] if e["lowres"] else []
+            sizes[key].append((max(picture.size), max(b.size), max(a.size)))
+            diff = max(G.difference(a, picture), G.difference(b, picture))
+            worst[key] = max(worst.get(key, (0, "")), (diff, name))
+            # What a reader sees: the page rendered at the tile's rectangle, against the file.
+            page = fig.doc[0]
+            if id(fig) not in drawn_over:
+                drawn_over[id(fig)] = overlays(page)
+            r = pymupdf.Rect(e["rect"][0] * fig.width, e["rect"][1] * fig.height,
+                             (e["rect"][0] + e["rect"][2]) * fig.width, (e["rect"][1] + e["rect"][3]) * fig.height)
+            shown[key] = max(shown.get(key, (0, "")), (seen(page, r, drawn_over[id(fig)], a), name))
+    check(not wrong, f"galleries: both files of all {len(entries)} tiles exist with the stated size (at most "
+                     f"{G.SRC_SIDE} px and {G.FULL_SIDE} px on the long side) and hold pixels only", "; ".join(wrong))
+    unused = G.unused_files(gal)
+    check(not unused, "galleries: static/img/gallery holds no other file", ", ".join(f.name for f in unused))
+    over = [f"{name} {d:.1f}" for d, name in worst.values() if d > G.SAME_PICTURE]
+    check(not over and len(worst) == len(G.FIGURES),
+          f"galleries: every file shows the picture embedded in the paper's PDF (mean absolute difference at most "
+          f"{G.SAME_PICTURE:g} of 255 allowed); largest per figure: "
+          + ", ".join(f"{FIG_NO[k]} {worst[k][0]:.1f}" for k in G.FIGURES if k in worst), ", ".join(over))
+    over = [f"{name} {d:.1f}" for d, name in shown.values() if d > SHOWN]
+    check(not over, f"galleries: the rendered page shows each tile's picture inside its rect (difference where "
+                    f"nothing is drawn over the picture, at most {SHOWN:g} allowed); largest per figure: "
+          + ", ".join(f"{FIG_NO[k]} {shown[k][0]:.1f}" for k in G.FIGURES if k in shown), ", ".join(over))
+    report("note", "galleries, long side in px (embedded in the PDF -> full file): " + "; ".join(
+        f"{FIG_NO[k]} {min(s[0] for s in v)}-{max(s[0] for s in v)} -> {min(s[1] for s in v)}-{max(s[1] for s in v)}"
+        for k, v in sizes.items()))
+    report("note", f"galleries: {len(lowres)} of {len(entries)} tiles are lowres (no original picture; their files "
+                   "hold the picture embedded in the PDF)" + (": " + ", ".join(lowres) if lowres else ""))
+    for fig in {id(f): f for _, _, f, _ in tiles}.values():
+        for tile, box in fig.stray_boxes:
+            report("note", f"fig/{fig.name}.pdf: a red box reaches beyond its tile {tile.id} ({box}); it is cut at "
+                           "the tile's edge")
+
+
 def main() -> None:
     text = B.OUT_JS.read_text()
     P = json.loads(text[text.index("{"):text.rindex("}") + 1])
@@ -407,6 +681,7 @@ def main() -> None:
     sampling(P, paper)
     teaser(P)
     images(P)
+    gallery(P, paper)
     print(f"{counts['ok']} checks passed, {counts['FAIL']} failed, {counts['note']} notes")
     sys.exit(1 if counts["FAIL"] else 0)
 
