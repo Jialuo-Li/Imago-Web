@@ -425,7 +425,7 @@ def corpus(paper: Paper) -> dict:
 
     total, words = find(r"roughly \$(\d+)\$M prompts averaging \$(\d+)\$ words")
     unique, = find(r"retain \$(\d+)\$K unique candidates")
-    kept, = find(r"refined set of \$(\d+)\$K prompts designated")
+    kept, = find(r"refined set of (?:about )?\$(\d+)\$K prompts designated")
     long_words, = find(r"into four parallel prompts averaging roughly \$(\d+)\$ words")
     return {"funnel": [{"n": f"{total}M", "what": f"Fine-T2I prompts, averaging {words} words"},
                        {"n": f"{unique}K", "what": "unique candidates after similarity-aware deduplication"},

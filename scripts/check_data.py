@@ -187,13 +187,15 @@ def evaluation(P: dict, paper: B.Paper, cross: dict) -> None:
         own = [p["r"] for p in pref["pair"] if a in (p["a"], p["b"])]
         check(len(own) == 3 and close(np.mean(own), pref["rbar"][a], 0.0101),
               f"Fig. 4 left: r-bar of {a} is the mean of its three r (to their rounding)")
-    m = sentence(tex, r"\(\$\\bar\{r\}\s*=\s*([\d.]+)\$\), whereas correlations among the remaining models range "
-                      r"from \$([\d.]+)\$ to \$([\d.]+)\$", "Sec. 3")
+    m = sentence(tex, r"\(\$\\bar\{r\}\s*=\s*([\d.]+)\$\), whereas the remaining models exhibit higher average "
+                      r"correlations \(\$\\bar\{r\}\s*=\s*([\d.]+)\$ to \$([\d.]+)\$, with pairwise correlations "
+                      r"reaching \$r\s*=\s*([\d.]+)\$\)", "Sec. 3")
     if m:
         rest = [v for k, v in pref["rbar"].items() if k != "PickScore"]
-        check([float(x) for x in m.groups()] == [pref["rbar"]["PickScore"], min(rest), max(rest)],
+        check([float(x) for x in m.groups()] == [pref["rbar"]["PickScore"], min(rest), max(rest),
+                                                 max(p["r"] for p in pref["pair"])],
               f"Sec. 3 text: PickScore has the lowest r-bar ({m.group(1)}); the others range from {m.group(2)} "
-              f"to {m.group(3)}")
+              f"to {m.group(3)}, and the largest pairwise r is {m.group(4)}")
 
 
 # -------------------------------------------------------------------------------------------------- Sec. 4
@@ -316,7 +318,7 @@ def sampling(P: dict, paper: B.Paper) -> None:
         check([float(m.group(1)), float(m.group(2))] == [min(faster), max(faster)],
               f"Sec. 6.2 text: {m.group(1)}x to {m.group(2)}x faster in GPU hours = the range of Fig. 15")
     per_step, tab8 = [T["perStep"][k] for k in MODELS], [C[k]["Tree"]["speedup"] for k in MODELS]
-    m = sentence(tex, r"\$([\d.]+)\\times\$ to \$([\d.]+)\\times\$ per-step speedup", "Sec. 6.2")
+    m = sentence(tex, r"\$([\d.]+)\\times\$ to \$([\d.]+)\\times\$ (?:unregularized )?per-step speedup", "Sec. 6.2")
     if m:
         check([float(m.group(1)), float(m.group(2))] == [min(per_step), max(per_step)],
               f"Sec. 6.2 text: {m.group(1)}x to {m.group(2)}x per step = the range of Tab. 18")
@@ -341,12 +343,14 @@ def sampling(P: dict, paper: B.Paper) -> None:
 
     report("note", "benchmarks (of 7) on which tree sampling is above independent sampling in Tab. 5: "
            + ", ".join(f"{k} {wins(tab5[k]['Tree Sampling'], tab5[k]['Independent Sampling'])}" for k in MODELS))
-    m = re.search(r"On SANA-1\.5-1\.6B.*?outperforms independent sampling on (\w+) of seven benchmarks", tex, re.S)
+    m = re.search(r"On SANA-1\.5-1\.6B.*?outperforms independent sampling on (\w+)(?: of)? seven benchmarks", tex,
+                  re.S)
     if m:
         table = wins(C["sana"]["Tree + DAVE"], C["sana"]["Independent"])
-        same = {"five": 5, "six": 6, "seven": 7}.get(m.group(1)) == table
+        same = {"five": 5, "six": 6, "seven": 7, "all": 7}.get(m.group(1)) == table
         report("ok" if same else "note", f"Sec. 6.4 text: on SANA-1.5-1.6B the combined sampler outperforms "
-               f"independent sampling on {m.group(1)} of seven benchmarks; in Tab. 8 Tree + DAVE is higher on {table}")
+               f"independent sampling on {m.group(1)} of the seven benchmarks; in Tab. 8 Tree + DAVE is higher on "
+               f"{table}")
 
 
 # ------------------------------------------------------------------------------------- Fig. 1 and the images
