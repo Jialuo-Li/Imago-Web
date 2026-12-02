@@ -1,8 +1,7 @@
 # Imago project page
 
 Source of the project page of *Unlocking Compositional Visual Generation via Reinforcement Learning* (Imago),
-https://jialuo-li.github.io/Imago-Web/. A push to `main` publishes it through GitHub Pages
-(`.github/workflows/pages.yml`).
+https://jialuo-li.github.io/Imago-Web/. GitHub Pages serves the `main` branch, so a push publishes the page.
 
 ```bash
 python3 -m http.server 8080      # preview at http://localhost:8080

@@ -1,9 +1,9 @@
 name: Publish the project page
 
-# The page is served by GitHub Pages from this repository (Settings > Pages > Source: GitHub Actions).
+# GitHub Pages serves this repository straight from the main branch, so this workflow is not needed for publishing.
+# It is the alternative for Settings > Pages > Source: GitHub Actions (it publishes only index.html and static/);
+# run it by hand, or add `push: {branches: ["main"]}` after switching the source.
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:
