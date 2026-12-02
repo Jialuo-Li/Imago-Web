@@ -819,3 +819,6 @@ body { font-size: 19.5px; }
 .appeal-grid .lab-line { display: flex; align-items: center; gap: 7px; }
 .appeal-grid .lab-line svg { width: 13px; height: 13px; color: #9aa4b1; flex: none; }
 @media (prefers-reduced-motion: reduce) { .mosaic .tile, .mosaic .chev { opacity: 1 !important; transform: none !important; } }
+
+/* on a phone the pills of the opening mosaic would cover its small tiles: the enlarged view names the models */
+@media (max-width: 560px) { .mosaic .lab { display: none; } }
