@@ -807,3 +807,15 @@ body { font-size: 19.5px; }
 .mosaic .tile .lab, .mosaic .lab { right: auto; }
 @media (max-width: 900px) { body { font-size: 18px; } }
 @media (max-width: 700px) { body { font-size: 17.5px; } }
+
+/* a mosaic appears as a whole; in the per-model mosaics the header names the pair, so pills show on hover only */
+.mosaic .tile { opacity: 0; transform: translateY(6px); transition: opacity calc(.6s * var(--pace)) ease, transform calc(.6s * var(--pace)) ease; }
+.mosaic .chev { opacity: 0; transition: opacity .5s ease calc(.5s * var(--pace)); }
+.mosaic.in .tile { opacity: 1; transform: none; }
+.mosaic.in .chev { opacity: 1; }
+.mosaic.in.pairing .chev:not(.pair-on) { opacity: .25; transition-delay: 0s; }
+.appeal-grid .mosaic .lab { opacity: 0; transition: opacity .2s; }
+.appeal-grid .mosaic .tile.pair-on .lab { opacity: 1; }
+.appeal-grid .lab-line { display: flex; align-items: center; gap: 7px; }
+.appeal-grid .lab-line svg { width: 13px; height: 13px; color: #9aa4b1; flex: none; }
+@media (prefers-reduced-motion: reduce) { .mosaic .tile, .mosaic .chev { opacity: 1 !important; transform: none !important; } }

@@ -1,8 +1,9 @@
-name: Deploy Imago Project Page to GitHub Pages
+name: Publish the project page
 
-# Run by hand from the Actions tab (the live page is published by scripts/deploy_pages.sh).
-# To publish this repository's own GitHub Pages site on every push, add:  push: {branches: ["main"]}
+# The page is served by GitHub Pages from this repository (Settings > Pages > Source: GitHub Actions).
 on:
+  push:
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -23,12 +24,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Collect the page (index.html and static/)
+        run: mkdir _site && cp -r index.html static _site/
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "."
+          path: "_site"
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

@@ -15,7 +15,7 @@
   const name = (label, role) => (role === "ours" ? `<i>${I.esc(label)}</i>` : I.esc(label));
   const pill = (t) => (t.label ? `<span class="lab${t.role === "ours" || t.verdict === "good" ? " ours" : ""}">${name(t.label, t.role)}</span>` : "");
   const badge = (t) => (t.verdict ? `<span class="verdict ${t.verdict}" aria-label="${t.verdict === "good" ? "follows the prompt" : "departs from the prompt"}">${I.icon(t.verdict === "good" ? "check" : "close")}</span>` : "");
-  const boxes = (t) => (t.boxes || []).map(([x, y, w, h]) => `<i class="rbox" style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%;width:${(w * 100).toFixed(2)}%;height:${(h * 100).toFixed(2)}%"></i>`).join("");
+  const boxes = (t) => (t.boxes || []).filter(([, , w, h]) => w < 0.95 || h < 0.95).map(([x, y, w, h]) => `<i class="rbox" style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%;width:${(w * 100).toFixed(2)}%;height:${(h * 100).toFixed(2)}%"></i>`).join("");
   const img = (t, alt) => `<img src="${t.src}" width="${t.w}" height="${t.h}" alt="${I.esc(alt)}" loading="lazy" decoding="async">`;
   const item = (t) => ({ src: t.full || t.src, cap: name(t.label, t.role), alt: t.label });
   const openPair = (pr, title) => I.lightbox.open({ title, items: [item(pr.base), item(pr.ours)], note: segs(pr.prompt) });
@@ -29,19 +29,18 @@
     el.innerHTML = pairs.map((pr, i) => {
       const a = pr.base.rect, b = pr.ours.rect, down = Math.abs(a[0] - b[0]) < 0.01;
       const cx = (a[0] + a[2] / 2 + b[0] + b[2] / 2) / 2, cy = (a[1] + a[3] / 2 + b[1] + b[3] / 2) / 2;
-      return [pr.base, pr.ours].map((t) => `<a class="tile fade-in" data-p="${i}" href="${t.full || t.src}" style="${pos(t.rect)}">${img(t, t.label)}${pill(t)}</a>`).join("") +
+      return [pr.base, pr.ours].map((t) => `<a class="tile" data-p="${i}" href="${t.full || t.src}" style="${pos(t.rect)};transition-delay:${I.dur(i * 70)}ms">${img(t, t.label)}${pill(t)}</a>`).join("") +
         `<span class="chev${down ? " down" : ""}" data-p="${i}" style="left:${(cx * 100).toFixed(3)}%;top:${(cy * 100).toFixed(3)}%">${I.icon("arrowr")}</span>`;
     }).join("");
     el.querySelectorAll(".tile").forEach((t) => {
       const i = +t.dataset.p;
-      t.style.transitionDelay = `${I.dur(i * 70)}ms`;
-      I.reveal(t);
       t.addEventListener("click", (e) => { e.preventDefault(); openPair(pairs[i], title); });
       I.interactEl(t, {
         enter() { el.classList.add("pairing"); el.querySelectorAll(`[data-p="${i}"]`).forEach((n) => n.classList.add("pair-on")); },
         leave() { el.classList.remove("pairing"); el.querySelectorAll(".pair-on").forEach((n) => n.classList.remove("pair-on")); },
       });
     });
+    I.reveal(el);                                   // the whole mosaic appears together, tile after tile
     return el;
   }
   I.register("mosaic", (el) => {
@@ -59,7 +58,7 @@
     Object.keys(A).forEach((k) => {
       const D = A[k], cell = document.createElement("div");
       cell.className = "cell";
-      cell.innerHTML = `<p class="lab-line"><b><i>${I.esc(D.model)}</i></b> and ${I.esc(D.base)}</p>`;
+      cell.innerHTML = `<p class="lab-line">${I.esc(D.base)}${I.icon("arrowr")}<b><i>${I.esc(D.model)}</i></b></p>`;
       cell.appendChild(mosaic(D.pairs, D.aspect, `<i>${I.esc(D.model)}</i> and ${I.esc(D.base)}`));
       mount.appendChild(cell);
     });
