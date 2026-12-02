@@ -18,7 +18,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build as B  # noqa: E402
@@ -382,19 +381,10 @@ def teaser(P: dict) -> None:
 
 
 def images(P: dict) -> None:
-    wrong = []
-    for q in P["qual"].values():
-        for path, width in ((q["src"], B.QUAL_WIDTH), (q["full"], B.QUAL_FULL_WIDTH)):
-            if not (B.WEB / path).is_file():
-                wrong.append(f"{path} is missing")
-                continue
-            w, h = Image.open(B.WEB / path).size
-            if w != width or (path == q["src"] and (w, h) != (q["w"], q["h"])):
-                wrong.append(f"{path} is {w}x{h}")
-    wrong += [d["img"] + " is missing" for d in P["designs"]["designs"] if not (B.WEB / d["img"]).is_file()]
-    check(not wrong and sorted(P["qual"]) == sorted(B.QUAL),
-          f"images: {len(P['qual'])} figures rendered at {B.QUAL_WIDTH} and {B.QUAL_FULL_WIDTH} px, "
-          "and the five images of Fig. 9", "; ".join(wrong))
+    wrong = [d["img"] + " is missing" for d in P["designs"]["designs"] if not (B.WEB / d["img"]).is_file()]
+    check(not wrong, "images: the five images of Fig. 9", "; ".join(wrong))
+    check("qual" not in P and not (B.WEB / "static" / "img" / "qual").exists(),
+          "the figures rendered as whole pages (qual, static/img/qual) are gone; the galleries replace them")
 
 
 def main() -> None:
