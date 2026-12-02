@@ -17,7 +17,7 @@
   const badge = (t) => (t.verdict ? `<span class="verdict ${t.verdict}" aria-label="${t.verdict === "good" ? "follows the prompt" : "departs from the prompt"}">${I.icon(t.verdict === "good" ? "check" : "close")}</span>` : "");
   const boxes = (t) => (t.boxes || []).filter(([, , w, h]) => w < 0.95 || h < 0.95).map(([x, y, w, h]) => `<i class="rbox" style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%;width:${(w * 100).toFixed(2)}%;height:${(h * 100).toFixed(2)}%"></i>`).join("");
   const img = (t, alt) => `<img src="${t.src}" width="${t.w}" height="${t.h}" alt="${I.esc(alt)}" loading="lazy" decoding="async">`;
-  const item = (t) => ({ src: t.full || t.src, cap: name(t.label, t.role), alt: t.label });
+  const item = (t) => ({ src: t.full || t.src, thumb: t.src, cap: name(t.label, t.role), alt: t.label, boxes: (t.boxes || []).filter(([, , w, h]) => w < 0.95 || h < 0.95), tone: t.verdict || "" });
   const openPair = (pr, title) => I.lightbox.open({ title, items: [item(pr.base), item(pr.ours)], note: segs(pr.prompt) });
 
   /* a mosaic laid out as in the paper: tiles at their places in the figure, a chevron between the two tiles of a pair */
@@ -100,7 +100,8 @@
     const groups = D.columns.flatMap((c) => c.groups.map((g) => ({ g, title: I.esc(c.title) })));
     mount.querySelectorAll(".rgroup .rrow").forEach((a, i) => a.addEventListener("click", (e) => {
       e.preventDefault();
-      I.lightbox.open({ title: `${groups[i].title} · ${I.esc(groups[i].g.model)}`, items: groups[i].g.tiles.map(item), note: segs(groups[i].g.prompt) });
+      const tile = e.target.closest(".gtile"), k = tile ? [...a.querySelectorAll(".gtile")].indexOf(tile) : groups[i].g.tiles.length - 1;
+      I.lightbox.open({ title: `${groups[i].title} · ${I.esc(groups[i].g.model)}`, items: groups[i].g.tiles.map(item), note: segs(groups[i].g.prompt), index: Math.max(0, k) });
     }));
     mount.querySelectorAll(".fade-in").forEach((n) => I.reveal(n));
     return {};

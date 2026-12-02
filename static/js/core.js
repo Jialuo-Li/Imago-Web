@@ -111,25 +111,60 @@
     toastT = setTimeout(() => toast.classList.remove("on"), 1700);
   };
 
-  /* ------------------------------------------------------------ lightbox */
+  /* ------------------------------------------------------------ lightbox
+     Two pictures (a pair) are shown side by side. More than two open as a viewer: one picture large, the others as
+     a strip below; arrow keys, the side buttons or a click on the strip change the picture.
+     items: { src, thumb, cap, alt, boxes: [[x, y, w, h] fractions], tone: "good" | "bad" } */
   const lb = document.getElementById("lightbox");
+  const lbBoxes = (it) => (it.boxes || []).map(([x, y, w, h]) => `<i class="rbox" style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%"></i>`).join("");
+  let viewer = null;
   I.lightbox = {
-    open({ title = "", items = [], note = "", single = false }) {
+    open({ title = "", items = [], note = "", single = false, index = 0 }) {
       lb.querySelector(".lb-title").innerHTML = title;
-      const grid = lb.querySelector(".lb-grid");
+      const grid = lb.querySelector(".lb-grid"), view = items.length > 2;
       grid.classList.toggle("single", single);
-      lb.querySelector(".lb-inner").classList.toggle("wide", single);
+      grid.classList.toggle("viewer", view);
+      lb.querySelector(".lb-inner").classList.toggle("wide", single || view);
       grid.style.setProperty("--n", items.length);
-      grid.innerHTML = items.map((it) => `<figure><img src="${it.src}" alt="${I.esc(it.alt || it.cap || "")}"><figcaption>${it.cap || ""}</figcaption></figure>`).join("");
+      if (view) {
+        grid.innerHTML = `<div class="lb-stage"><button class="lb-nav prev" type="button" aria-label="Previous picture">${I.icon("arrowr")}</button>
+          <figure><span class="lb-pic"><img alt=""></span><figcaption></figcaption></figure>
+          <button class="lb-nav next" type="button" aria-label="Next picture">${I.icon("arrowr")}</button></div>
+          <div class="lb-strip">${items.map((it, i) => `<button type="button" class="${it.tone || ""}" data-i="${i}"><img src="${it.thumb || it.src}" alt="${I.esc(it.alt || "")}"><span>${it.cap || ""}</span></button>`).join("")}</div>`;
+        const img = grid.querySelector(".lb-pic img"), pic = grid.querySelector(".lb-pic"), cap = grid.querySelector(".lb-stage figcaption"), thumbs = [...grid.querySelectorAll(".lb-strip button")];
+        const go = (i) => {
+          viewer.i = (i + items.length) % items.length;
+          const it = items[viewer.i];
+          pic.querySelectorAll(".rbox").forEach((n) => n.remove());
+          img.src = it.src; img.alt = it.alt || "";
+          pic.insertAdjacentHTML("beforeend", lbBoxes(it));
+          pic.className = `lb-pic ${it.tone || ""}`;
+          cap.innerHTML = it.cap || "";
+          thumbs.forEach((t, k) => t.classList.toggle("on", k === viewer.i));
+        };
+        viewer = { i: index, go };
+        thumbs.forEach((t) => t.addEventListener("click", () => go(+t.dataset.i)));
+        grid.querySelector(".prev").addEventListener("click", () => go(viewer.i - 1));
+        grid.querySelector(".next").addEventListener("click", () => go(viewer.i + 1));
+        go(index);
+      } else {
+        viewer = null;
+        grid.innerHTML = items.map((it) => `<figure><span class="lb-pic"><img src="${it.src}" alt="${I.esc(it.alt || it.cap || "")}">${lbBoxes(it)}</span><figcaption>${it.cap || ""}</figcaption></figure>`).join("");
+      }
       lb.querySelector(".lb-note").innerHTML = note;
       lb.querySelector(".lb-note").style.display = note ? "" : "none";
       lb.classList.add("on");
       lb.querySelector(".lb-close").focus({ preventScroll: true });
     },
-    close() { lb.classList.remove("on"); },
+    close() { lb.classList.remove("on"); viewer = null; },
   };
   lb.addEventListener("click", (e) => { if (e.target === lb || e.target.closest(".lb-close")) I.lightbox.close(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") I.lightbox.close(); });
+  document.addEventListener("keydown", (e) => {
+    if (!lb.classList.contains("on")) return;
+    if (e.key === "Escape") I.lightbox.close();
+    else if (viewer && e.key === "ArrowRight") viewer.go(viewer.i + 1);
+    else if (viewer && e.key === "ArrowLeft") viewer.go(viewer.i - 1);
+  });
 
   /* ------------------------------------------------------------ text measuring (labels placement) */
   const ctx = document.createElement("canvas").getContext("2d");

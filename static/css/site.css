@@ -819,3 +819,94 @@ body { font-size: 19.5px; }
 
 /* on a phone the pills of the opening mosaic would cover its small tiles: the enlarged view names the models */
 @media (max-width: 560px) { .mosaic .lab { display: none; } }
+
+/* ------------------------------------------------------------------ ProbScore: four cards, as in the RL loop */
+.ps { display: grid; grid-template-columns: minmax(0, 1.34fr) minmax(0, .9fr) minmax(0, 1.5fr) minmax(0, .76fr); gap: 0 34px; }
+.ps-card { position: relative; display: flex; flex-direction: column; border: 1.5px solid var(--pc); border-radius: 16px; background: #fff; opacity: 0; transform: translateY(8px); transition: opacity calc(.5s * var(--pace)) ease, transform calc(.5s * var(--pace)) ease; }
+.ps-card.in { opacity: 1; transform: none; }
+.ps-card[data-k="in"] { --pc: var(--c-fixed); --pi: var(--c-fixed-ink); }
+.ps-card[data-k="mllm"], .ps-card[data-k="dist"] { --pc: var(--c-reward); --pi: var(--c-reward-ink); }
+.ps-card[data-k="out"] { --pc: var(--c-sampling); --pi: var(--c-sampling-ink); }
+.ps-h { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: var(--pc); border-radius: 13px 13px 0 0; font-family: var(--sans); font-size: 14.5px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+.ps-h svg { width: 17px; height: 17px; flex: none; color: var(--pi); }
+.ps-h i { font-family: var(--serif); font-weight: 400; }
+.ps-b { flex: 1; display: grid; place-items: center; padding: 14px 13px; min-height: 148px; }
+.ps-in { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+.ps-img svg { display: block; border-radius: 12px; }
+.ps-prompt { margin: 0; padding: 9px 11px; border: 1.3px solid #e58d99; border-radius: 10px; font-style: italic; font-size: 15.5px; line-height: 1.34; color: var(--ink-2); }
+.ps-mllm { text-align: center; }
+.ps-mllm b { display: block; font-family: var(--sans); font-size: 18.5px; font-weight: 700; }
+.ps-mllm p { margin: 9px 0 0; font-style: italic; font-size: 14.5px; line-height: 1.32; color: var(--c-reward-ink); }
+.ps-dist { padding: 8px 10px 6px; }
+.ps-dist svg { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--sans); }
+.ps-dist .bars rect { transition: fill .15s; cursor: pointer; }
+.ps-out { text-align: center; }
+.ps-r { display: block; font-size: 19px; color: var(--blue-d); line-height: 1; }
+.ps-r sub { font-size: .62em; }
+.ps-num { display: block; font-size: 40px; font-weight: 600; color: var(--blue-d); line-height: 1.12; font-variant-numeric: tabular-nums; }
+.ps-div { display: block; margin-top: 4px; font-family: var(--sans); font-size: 12.5px; color: var(--muted); line-height: 1.25; }
+.ps-card + .ps-card::before { content: ""; position: absolute; left: -25px; top: 50%; width: 19px; height: 10px; margin-top: -5px; background: linear-gradient(#aab2bd, #aab2bd) left center / 13px 1.6px no-repeat; }
+.ps-card + .ps-card::after { content: ""; position: absolute; left: -12px; top: 50%; margin-top: -4.5px; border: 4.5px solid transparent; border-left: 7px solid #aab2bd; }
+#fig-probscore .math { margin: 20px 0 4px; }
+figure.pre .ps-card { opacity: 0; }
+
+/* ------------------------------------------------------------------ a control under a diagram (the scale of DAVE) */
+.ctl { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font-family: var(--sans); font-size: 14px; color: var(--ink-2); }
+.ctl label { white-space: nowrap; } .ctl label i { font-family: var(--serif); font-size: 1.1em; }
+.ctl output { min-width: 2.6em; font-weight: 700; color: var(--c-reward-ink); font-variant-numeric: tabular-nums; }
+.ctl input[type="range"] { flex: 1; min-width: 0; height: 22px; margin: 0; background: none; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.ctl input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--c-reward), #f6c443); }
+.ctl input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--c-reward), #f6c443); }
+.ctl input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: #fff; border: 2px solid #d89c12; box-shadow: 0 2px 6px rgba(0, 0, 0, .18); transition: transform .15s; }
+.ctl input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #d89c12; box-shadow: 0 2px 6px rgba(0, 0, 0, .18); }
+.ctl input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.12); }
+.ctl input[type="range"]:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+.tok { transition: opacity .15s; cursor: pointer; }
+
+/* two figures in a row end level: the drawing areas take up the difference, captions start on one line */
+.figrow { align-items: stretch; }
+.figrow > figure { display: flex; flex-direction: column; }
+.figrow > figure > .chart, .figrow > figure > .diagram { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
+.figrow > figure > figcaption { min-height: 4.5em; }
+
+/* the update of the RL loop keeps flowing */
+.loop .ret .rp.flow { stroke-dasharray: 5 7; animation: flow 1.5s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+.scheme { transition: opacity .2s; }
+
+/* ------------------------------------------------------------------ enlarged view of a group: one picture large, the others as a strip */
+.lb-pic { position: relative; display: block; line-height: 0; border-radius: 8px; overflow: hidden; }
+.lb-pic.bad { box-shadow: 0 0 0 3px #e02828; } .lb-pic.good { box-shadow: 0 0 0 3px var(--blue); }
+.lightbox .lb-grid.viewer { display: block; }
+.lb-stage { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 10px; }
+.lb-stage figure { margin: 0; text-align: center; }
+.lb-stage .lb-pic { display: inline-block; max-width: 100%; }
+.lightbox .lb-grid.viewer .lb-stage img { width: auto; max-width: 100%; max-height: min(64vh, 760px); display: block; border-radius: 0; }
+.lb-stage figcaption { margin-top: 9px; font-family: var(--sans); font-size: 15px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+.lb-nav { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--rule); background: #fff; color: var(--ink-2); display: grid; place-items: center; cursor: pointer; transition: background .15s, color .15s, transform .15s; }
+.lb-nav svg { width: 18px; height: 18px; } .lb-nav.prev svg { transform: rotate(180deg); }
+.lb-nav:hover { background: var(--ink); color: #fff; transform: scale(1.06); }
+.lb-strip { display: flex; justify-content: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.lb-strip button { width: 104px; padding: 0 0 5px; border: 0; background: none; cursor: pointer; font-family: var(--sans); font-size: 12.5px; color: var(--muted); line-height: 1.2; opacity: .6; transition: opacity .15s, transform .15s; }
+.lb-strip button img { display: block; width: 100%; height: auto; border-radius: 6px; margin-bottom: 4px; box-shadow: 0 0 0 2px transparent; transition: box-shadow .15s; }
+.lb-strip button:hover { opacity: 1; transform: translateY(-2px); }
+.lb-strip button.on { opacity: 1; color: var(--ink); font-weight: 700; }
+.lb-strip button.on img { box-shadow: 0 0 0 2.5px var(--ink); }
+.lb-strip button.bad.on img { box-shadow: 0 0 0 2.5px #e02828; } .lb-strip button.good.on img { box-shadow: 0 0 0 2.5px var(--blue); }
+
+@media (max-width: 900px) {
+  .ps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 26px; }
+  .ps-card:nth-child(3)::before, .ps-card:nth-child(3)::after { display: none; }
+}
+@media (max-width: 560px) {
+  .ps { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .ps-card + .ps-card::before, .ps-card + .ps-card::after { display: none; }
+  .ps-b { min-height: 0; }
+  .lb-stage { grid-template-columns: 30px minmax(0, 1fr) 30px; gap: 4px; } .lb-nav { width: 30px; height: 30px; } .lb-strip button { width: 58px; font-size: 10.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .ps-card { opacity: 1 !important; transform: none !important; } .loop .ret .rp.flow { animation: none; } }
+
+/* column bands take the pointer; the marks drawn over them let it through (points of the scatter strip keep their own hover) */
+.colband { pointer-events: all; cursor: crosshair; }
+.chart svg [data-s] { pointer-events: none; }
+.chart svg circle.sp { pointer-events: all; }

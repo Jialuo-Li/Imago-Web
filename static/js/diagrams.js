@@ -81,14 +81,14 @@
       rp.setAttribute("d", `M${x1} ${y0 + 2}V${y - 8}Q${x1} ${y} ${x1 - 8} ${y}H${x0 + 8}Q${x0} ${y} ${x0} ${y - 8}V${y0 + 9}`);
       rh.setAttribute("d", `M${x0} ${y0 + 2}l5 8.5h-10z`);
       rt.setAttribute("x", (x0 + x1) / 2); rt.setAttribute("y", y + 17);
-      const len = rp.getTotalLength();
-      rp.style.strokeDasharray = len; rp.dataset.len = len;
+      rp.dataset.len = rp.getTotalLength();
     }
     const seq = runner();
     function show(final) {
       loop.classList.toggle("building", !final);
       loop.querySelectorAll(".in").forEach((n) => n.classList.remove("in"));
-      rp.style.transition = "none"; rp.style.strokeDashoffset = final ? 0 : rp.dataset.len || 0;
+      rp.classList.toggle("flow", !!final);
+      rp.style.transition = "none"; rp.style.strokeDasharray = final ? "" : rp.dataset.len || 0; rp.style.strokeDashoffset = final ? "" : rp.dataset.len || 0;
       rh.style.opacity = rt.style.opacity = final ? 1 : 0;
       t2i.classList.remove("flash");
     }
@@ -101,81 +101,69 @@
         on(stages[1]), ...tiles(1), () => I.sleep(200),
         on(stages[2]), ...tiles(2), () => I.sleep(200),
         on(stages[3]), () => I.sleep(260),
-        () => { rp.style.transition = `stroke-dashoffset ${I.dur(900)}ms ease`; rp.style.strokeDashoffset = 0; return I.sleep(900); },
+        () => { rp.getBoundingClientRect(); rp.style.transition = `stroke-dashoffset ${I.dur(900)}ms ease`; rp.style.strokeDashoffset = 0; return I.sleep(900); },
         () => { rh.style.opacity = rt.style.opacity = 1; t2i.classList.add("flash"); return I.sleep(900); },
-        () => { t2i.classList.remove("flash"); loop.classList.remove("building"); },
+        () => { t2i.classList.remove("flash"); loop.classList.remove("building"); rp.style.transition = "none"; rp.style.strokeDasharray = ""; rp.style.strokeDashoffset = ""; rp.classList.add("flow"); },
       ]);
     }
     return { render() { layout(); show(true); }, play, resize() { layout(); } };
   });
 
   /* ---------------------------------------------------------------- ProbScore: the expected rating of one forward pass */
-  /* four panels of equal height on one line: inputs, the frozen MLLM, its distribution over the ten ratings, the reward */
+  /* four cards in the style of the RL loop: inputs, the frozen MLLM, its distribution over the ten ratings, the reward */
   I.register("probscore", (el) => {
     const mount = el.querySelector(".diagram");
     const p = [0.0, 0.01, 0.01, 0.02, 0.04, 0.08, 0.16, 0.33, 0.27, 0.08];          // illustrative p(s), s = 1..10
     const E = p.reduce((a, v, i) => a + v * (i + 1), 0), pMax = Math.max(...p);
-    let svg, bars, mark, flag, num, geo;
-    const panel = (x, y, w, h, fill, stroke) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${fill}" stroke="${stroke}" stroke-width="1.3"/>`;
-    const cap = (x, y, t, anchor = "start") => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="11.5" letter-spacing=".1em" fill="#8c939c">${t}</text>`;
-    const arrow = (x0, y0, x1, y1) => {
-      const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, hx = x1 - ux * 7, hy = y1 - uy * 7;
-      return `<path d="M${x0} ${y0}L${x1 - ux * 2} ${y1 - uy * 2}M${hx - uy * 4.5} ${hy + ux * 4.5}L${x1} ${y1}L${hx + uy * 4.5} ${hy - ux * 4.5}" fill="none" stroke="#9aa4b1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const VW = 300, VH = 150, bw = 19, step = 28, bx = (VW - (10 * step - (step - bw))) / 2, by = 120, hMax = 74, X = (v) => bx + (v - 1) * step + bw / 2;
+    mount.innerHTML = `<div class="ps">
+      <div class="ps-card" data-k="in"><div class="ps-h">${I.icon("image")}<span>Image and prompt</span></div>
+        <div class="ps-b ps-in"><span class="ps-img">${I.scene({}, 104)}</span><p class="ps-prompt">${I.esc(PROMPT)}</p></div></div>
+      <div class="ps-card" data-k="mllm"><div class="ps-h">${I.icon("lock")}<span>Frozen MLLM</span></div>
+        <div class="ps-b ps-mllm"><div><b>Qwen3.5-9B</b><p>“Score the alignment on a scale from 1 to 10.”</p></div></div></div>
+      <div class="ps-card" data-k="dist"><div class="ps-h">${I.icon("evaluate")}<span>Next-token probability <i>p<sub>θ</sub></i>(<i>s</i>)</span></div>
+        <div class="ps-b ps-dist"><svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Probability of each rating from 1 to 10; the expected rating is ${E.toFixed(1)}">
+          <line x1="${bx - 6}" x2="${bx + 10 * step - (step - bw) + 6}" y1="${by}" y2="${by}" stroke="#c8cdd4"/>
+          <g class="bars">${p.map((v, i) => `<rect x="${bx + i * step}" width="${bw}" y="${by}" height="0" rx="4" fill="#f9d877" data-i="${i}" data-h="${(v / pMax * hMax).toFixed(1)}"/>`).join("")}</g>
+          <g font-size="12.5" fill="#5d646e" text-anchor="middle">${p.map((_, i) => `<text x="${X(i + 1)}" y="${by + 17}">${i + 1}</text>`).join("")}</g>
+          <g class="mark" transform="translate(${X(1)} 0)"><line y1="${by - hMax - 8}" y2="${by}" stroke="var(--blue-d)" stroke-width="1.7" stroke-dasharray="3.5 3"/><path d="M0 ${by + 1}l5.5 -7.5h-11z" fill="var(--blue-d)"/>
+            <g class="flag" transform="translate(0 ${by - hMax - 20})"><rect x="-45" y="-12" width="90" height="22" rx="11" fill="var(--blue-l)" stroke="#b9d2fb"/><text class="fv" y="3.6" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--blue-d)">expected ${E.toFixed(1)}</text></g></g>
+        </svg></div></div>
+      <div class="ps-card" data-k="out"><div class="ps-h">${I.icon("reward")}<span>Reward</span></div>
+        <div class="ps-b ps-out"><div><span class="ps-r"><i>r</i><sub>prob</sub></span><span class="ps-num">${(E / 10).toFixed(2)}</span><span class="ps-div">expected rating ÷ 10</span></div></div></div>
+    </div>`;
+    const svg = d3.select(mount).select(".ps-dist svg"), bars = svg.selectAll(".bars rect"), mark = svg.select(".mark"), flag = svg.select(".flag"), fv = svg.select(".fv"), num = mount.querySelector(".ps-num");
+    const set = (v) => {
+      mark.attr("transform", `translate(${X(v)} 0)`);
+      flag.attr("transform", `translate(${Math.max(47, Math.min(VW - 47, X(v))) - X(v)} ${by - hMax - 20})`);
+      fv.text(`expected ${v.toFixed(1)}`); num.textContent = (v / 10).toFixed(2);
     };
-    function draw() {
-      const N = mount.clientWidth < 620, W = N ? 420 : 880, PH = 152;
-      // panel boxes [x, y, w, h]: inputs, model, distribution, reward
-      const A = N ? [0, 0, 420, 112] : [0, 14, 262, PH], B = N ? [110, 144, 200, 84] : [300, 14, 138, PH];
-      const C = N ? [0, 260, 420, 168] : [476, 14, 262, PH], Dp = N ? [110, 460, 200, 92] : [776, 14, 104, PH];
-      const H = N ? 554 : 180, mid = (r) => r[1] + r[3] / 2, cx = (r) => r[0] + r[2] / 2;
-      const bw = N ? 26 : 16, gap = N ? 10 : 7.5, step = bw + gap, bx = C[0] + (C[2] - (10 * step - gap)) / 2, by = C[1] + C[3] - 30, hMax = C[3] - 98;
-      const X = (v) => bx + (v - 1) * step + bw / 2;
-      geo = { X, by, hMax };
-      const tile = N ? 80 : 86, tx = A[0] + 16, ty = mid(A) - tile / 2 + 6, px = tx + tile + 16, pw = A[0] + A[2] - px - 14;
-      const lines = N ? ["Two pine trees left of a lake,", "with the sun on the right."] : ["Two pine trees", "left of a lake,", "with the sun", "on the right."];
-      mount.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ProbScore: a frozen MLLM rates how well an image matches its prompt from 1 to 10; the reward is the expected rating under its next-token distribution, divided by ten">
-        ${panel(...A, "#fafbfc", "#e3e6ea")}
-        ${cap(tx, A[1] + 20, "IMAGE <tspan font-style='italic' letter-spacing='0'>x</tspan>")}${cap(px, A[1] + 20, "PROMPT <tspan font-style='italic' letter-spacing='0'>c</tspan>")}
-        ${sceneAt(tx, ty, tile, {})}
-        <text y="${mid(A) + 6 - (lines.length - 1) * 9.5 + 5}" font-family="var(--serif)" font-style="italic" font-size="15.5" fill="#33383f">${tspans(lines, px, 19)}</text>
-        ${N ? arrow(cx(A), A[1] + A[3] + 6, cx(B), B[1] - 6) : arrow(A[0] + A[2] + 8, mid(A), B[0] - 8, mid(B))}
-        ${panel(...B, "var(--c-reward-bg)", "#ecd17f")}
-        ${cap(cx(B), B[1] + 20, "FROZEN MLLM", "middle")}
-        <text x="${cx(B)}" y="${mid(B) + 8}" text-anchor="middle" font-size="16.5" font-weight="700" fill="#17191c">Qwen3.5-9B</text>
-        <text x="${cx(B)}" y="${mid(B) + 29}" text-anchor="middle" font-size="12.5" fill="#8a6100">rates alignment 1–10</text>
-        ${N ? arrow(cx(B), B[1] + B[3] + 6, cx(C), C[1] - 6) : arrow(B[0] + B[2] + 8, mid(B), C[0] - 8, mid(C))}
-        ${panel(...C, "#fafbfc", "#e3e6ea")}
-        ${cap(C[0] + 16, C[1] + 20, "NEXT-TOKEN PROBABILITY <tspan font-style='italic' letter-spacing='0'>p</tspan><tspan font-size='9' dy='3' letter-spacing='0'>θ</tspan><tspan dy='-3' letter-spacing='0'>(</tspan><tspan font-style='italic' letter-spacing='0'>s</tspan><tspan letter-spacing='0'>)</tspan>")}
-        <line x1="${bx - 6}" x2="${bx + 10 * step - gap + 6}" y1="${by}" y2="${by}" stroke="#c8cdd4"/>
-        <g class="bars">${p.map((v, i) => `<rect x="${bx + i * step}" width="${bw}" y="${by}" height="0" rx="3.5" fill="#f9d877" data-h="${(v / pMax * hMax).toFixed(1)}"/>`).join("")}</g>
-        <g font-size="12" fill="#5d646e" text-anchor="middle">${p.map((_, i) => `<text x="${X(i + 1)}" y="${by + 16}">${i + 1}</text>`).join("")}</g>
-        <g class="mark" transform="translate(${X(1)} 0)"><line y1="${by - hMax - 6}" y2="${by}" stroke="var(--blue-d)" stroke-width="1.6" stroke-dasharray="3.5 3"/><path d="M0 ${by + 1}l5 -7h-10z" fill="var(--blue-d)"/>
-          <g class="flag" transform="translate(0 ${by - hMax - 16})"><rect x="-41" y="-11" width="82" height="20" rx="10" fill="var(--blue-l)" stroke="#b9d2fb"/><text class="fv" y="3.5" text-anchor="middle" font-size="12" font-weight="700" fill="var(--blue-d)">expected ${E.toFixed(1)}</text></g></g>
-        ${N ? arrow(cx(C), C[1] + C[3] + 6, cx(Dp), Dp[1] - 6) : arrow(C[0] + C[2] + 8, mid(C), Dp[0] - 8, mid(Dp))}
-        <text x="${N ? cx(C) + 12 : (C[0] + C[2] + Dp[0]) / 2}" y="${N ? C[1] + C[3] + 20 : mid(C) - 9}" text-anchor="${N ? "start" : "middle"}" font-size="12" fill="#8c939c">÷ 10</text>
-        ${panel(...Dp, "var(--blue-l)", "#b9d2fb")}
-        ${cap(cx(Dp), Dp[1] + 20, "REWARD", "middle")}
-        <text x="${cx(Dp)}" y="${mid(Dp) + (N ? 2 : -2)}" text-anchor="middle" font-family="var(--serif)" font-size="17" fill="var(--blue-d)"><tspan font-style="italic">r</tspan><tspan font-size="11.5" dy="4">prob</tspan></text>
-        <text class="num" x="${cx(Dp)}" y="${mid(Dp) + (N ? 32 : 32)}" text-anchor="middle" font-family="var(--serif)" font-size="31" font-weight="600" fill="var(--blue-d)">${(E / 10).toFixed(2)}</text>
-      </svg>`;
-      svg = d3.select(mount).select("svg"); bars = svg.selectAll(".bars rect"); mark = svg.select(".mark"); flag = svg.select(".fv"); num = svg.select(".num");
-      // the flag stays inside the panel
-      const clampFlag = (v) => Math.max(C[0] + 46, Math.min(C[0] + C[2] - 46, X(v))) - X(v);
-      geo.set = (v) => { mark.attr("transform", `translate(${X(v)} 0)`); svg.select(".flag").attr("transform", `translate(${clampFlag(v)} ${by - hMax - 16})`); flag.text(`expected ${v.toFixed(1)}`); num.text((v / 10).toFixed(2)); };
-    }
+    // a rating: its probability and what it adds to the expected rating
+    I.interact(bars, {
+      enter(ev) {
+        const i = +this.dataset.i, sc = i + 1;
+        bars.attr("fill", function () { return +this.dataset.i === i ? "#f6c443" : "#fbe7a8"; });
+        I.tip.show(I.card({ title: `Rating ${sc}`, color: "#f6c443", sub: "illustrative values", rows: [
+          { k: "Probability <i>p</i>(<i>s</i> = " + sc + ")", v: p[i].toFixed(2), bar: p[i] / pMax, color: "#f6c443" },
+          { k: `Adds ${sc} × ${p[i].toFixed(2)}`, v: (sc * p[i]).toFixed(2), on: true }, { k: "Expected rating", v: E.toFixed(2) }, { k: "Reward", v: (E / 10).toFixed(2) }] }), ev);
+      },
+      move(ev) { I.tip.move(ev); },
+      leave() { bars.attr("fill", "#f9d877"); I.tip.hide(); },
+    });
     function settle(animate) {
-      const { by } = geo;
-      bars.interrupt(); mark.interrupt(); num.interrupt();
+      bars.interrupt(); mark.interrupt();
       const grow = (sel) => sel.attr("height", function () { return +this.dataset.h; }).attr("y", function () { return by - this.dataset.h; });
-      if (!animate) { grow(bars); geo.set(E); mark.attr("opacity", 1); num.attr("opacity", 1); return; }
+      mount.querySelectorAll(".ps-card").forEach((c, i) => { c.style.transitionDelay = animate ? `${I.dur(i * 160)}ms` : "0ms"; c.classList.toggle("in", true); });
+      if (!animate) { grow(bars); set(E); mark.attr("opacity", 1); return; }
+      mount.querySelectorAll(".ps-card").forEach((c) => c.classList.remove("in"));
+      requestAnimationFrame(() => requestAnimationFrame(() => mount.querySelectorAll(".ps-card").forEach((c) => c.classList.add("in"))));
       bars.attr("height", 0).attr("y", by);
-      grow(bars.transition().delay((_, i) => I.dur(300 + i * 90)).duration(I.dur(520)).ease(d3.easeCubicOut));
-      geo.set(1); num.attr("opacity", 0.25);
-      mark.attr("opacity", 0).transition().delay(I.dur(1550)).duration(I.dur(250)).attr("opacity", 1)
-        .transition().duration(I.dur(1200)).ease(d3.easeCubicInOut).tween("slide", () => (t) => geo.set(1 + (E - 1) * t));
-      num.transition().delay(I.dur(1800)).duration(I.dur(600)).attr("opacity", 1);
+      grow(bars.transition().delay((_, i) => I.dur(700 + i * 90)).duration(I.dur(520)).ease(d3.easeCubicOut));
+      set(1);
+      mark.attr("opacity", 0).transition().delay(I.dur(1950)).duration(I.dur(250)).attr("opacity", 1)
+        .transition().duration(I.dur(1200)).ease(d3.easeCubicInOut).tween("slide", () => (t) => set(1 + (E - 1) * t));
     }
-    return { render() { draw(); settle(false); }, play() { draw(); settle(true); } };
+    return { render() { settle(false); }, play() { settle(true); } };
   });
 
   /* ---------------------------------------------------------------- four ways to roll out a group of candidates */
@@ -237,65 +225,81 @@
         ${SCHEMES.map(panel).join("")}</svg>`;
       svg = d3.select(mount).select("svg");
     }
-    const seq = runner();
-    function play() {
-      draw();
-      const mk = svg.selectAll(".mk"), res = svg.selectAll(".res"), cnt = svg.selectAll(".cnt");
-      mk.attr("opacity", 0.16); res.attr("opacity", 0); cnt.select(".num").text("0");
-      const steps = [() => I.sleep(350)];
-      for (let k = 0; k < T; k++) steps.push(() => {
+    /* one scheme steps through its denoising steps; a newer run of the same scheme cancels the older one */
+    const runs = SCHEMES.map(() => 0);
+    async function runOne(i, lead) {
+      const me = ++runs[i], g = svg.selectAll(".scheme").filter((d, j) => j === i), mk = g.selectAll(".mk"), res = g.selectAll(".res"), cnt = g.select(".cnt"), tree = cnt.attr("data-tree") === "1";
+      mk.interrupt().attr("opacity", 0.16); res.interrupt().attr("opacity", 0); cnt.select(".num").text("0");
+      await I.sleep(lead);
+      for (let k = 0; k < T; k++) {
+        if (me !== runs[i]) return;
         mk.filter(function () { return +this.dataset.k === k; }).transition().duration(I.dur(260)).attr("opacity", 1);
-        cnt.each(function () {
-          const tree = this.dataset.tree === "1", n = tree ? (k < M ? k + 1 : M + G * (k - M + 1)) : G * (k + 1);
-          d3.select(this).select(".num").text(n);
-        });
-        return I.sleep(430);
-      });
-      steps.push(() => { res.transition().delay((_, i) => I.dur((i % G) * 70)).duration(I.dur(420)).attr("opacity", 1); });
-      return seq(steps);
+        cnt.select(".num").text(tree ? (k < M ? k + 1 : M + G * (k - M + 1)) : G * (k + 1));
+        await I.sleep(430);
+      }
+      if (me !== runs[i]) return;
+      res.transition().delay((_, j) => I.dur(j * 70)).duration(I.dur(420)).attr("opacity", 1);
     }
-    return { render: draw, play };
+    function bind() {
+      const all = svg.selectAll(".scheme").style("cursor", "pointer");
+      all.each(function (d, i) {
+        I.interact(d3.select(this), {
+          enter() { all.transition().duration(I.uiDur(200)).attr("opacity", (q, j) => (j === i ? 1 : 0.3)); runOne(i, 60); },
+          leave() { all.transition().duration(I.uiDur(200)).attr("opacity", 1); },
+        });
+      });
+    }
+    return { render() { draw(); bind(); }, play() { draw(); bind(); SCHEMES.forEach((_, i) => runOne(i, 350)); } };
   });
 
   /* ---------------------------------------------------------------- DAVE: scale the token mean down, keep the residual */
   I.register("daveBlock", (el) => {
     const mount = el.querySelector(".diagram");
-    const res = [14, -18, 24, -6, 20, -22, 8, -12], MEAN = 74, S = 0.4, bw = 13, gap = 5.5, base = 150;
-    const YEL = "#f6c443", BLU = "#6aa5f5";
-    let svg;
-    function group(x0, mean, cls) {
-      return res.map((r, i) => {
-        const x = x0 + i * (bw + gap), top = base - mean - Math.max(r, 0), body = mean + Math.min(r, 0);
-        return `<g class="${cls}" data-r="${r}" transform="translate(${x} 0)">
-          <rect class="m" width="${bw}" y="${base - body}" height="${body}" rx="2.5" fill="${YEL}"/>
-          <rect class="r" width="${bw}" y="${r > 0 ? top : base - mean}" height="${Math.abs(r)}" rx="2.5" fill="${r > 0 ? BLU : "none"}" stroke="${BLU}" stroke-width="${r > 0 ? 0 : 1.3}" stroke-dasharray="${r > 0 ? "none" : "2.5 2"}"/></g>`;
-      }).join("");
-    }
-    const span = res.length * (bw + gap) - gap;
-    function draw() {
-      const W = 420, H = 206, xa = 20, xb = W - 20 - span;
-      mount.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="DAVE scales the mean of the image tokens down by a factor s and keeps each token's residual">
-        <g font-size="12.5" fill="#33383f"><rect x="${xa}" y="6" width="11" height="11" rx="2.5" fill="${YEL}"/><text x="${xa + 17}" y="16">token mean <tspan font-style="italic">h̄</tspan></text>
-          <rect x="${xa + 122}" y="6" width="11" height="11" rx="2.5" fill="${BLU}"/><text x="${xa + 139}" y="16">per-token residual <tspan font-style="italic">h</tspan> − <tspan font-style="italic">h̄</tspan></text></g>
+    const res = [14, -18, 24, -6, 20, -22, 8, -12], MEAN = 110, S0 = 0.4, bw = 16, gap = 7, base = 262, YEL = "#f6c443", BLU = "#6aa5f5";
+    const span = res.length * (bw + gap) - gap, W = 480, H = 318, xa = 26, xb = W - 26 - span;
+    let cur = S0;
+    const group = (x0, cls) => res.map((r, i) => `<g class="tok ${cls}" data-i="${i}" data-r="${r}" transform="translate(${x0 + i * (bw + gap)} 0)">
+        <rect class="hit" x="-3" y="${base - MEAN - 34}" width="${bw + 6}" height="${MEAN + 40}" fill="transparent"/>
+        <rect class="m" width="${bw}" rx="3" fill="${YEL}"/><rect class="r" width="${bw}" rx="3" fill="${r > 0 ? BLU : "none"}" stroke="${BLU}" stroke-width="${r > 0 ? 0 : 1.4}" stroke-dasharray="${r > 0 ? "none" : "2.5 2"}" height="${Math.abs(r)}"/></g>`).join("");
+    mount.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="DAVE scales the mean of the image tokens down by a factor s and keeps each token's residual">
+        <g font-size="13" fill="#33383f"><rect x="${xa}" y="6" width="12" height="12" rx="3" fill="${YEL}"/><text x="${xa + 18}" y="16.5">token mean <tspan font-style="italic">h̄</tspan></text>
+          <rect x="${xa + 132}" y="6" width="12" height="12" rx="3" fill="${BLU}"/><text x="${xa + 150}" y="16.5">per-token residual <tspan font-style="italic">h</tspan> − <tspan font-style="italic">h̄</tspan></text></g>
         <line x1="${xa - 8}" x2="${xa + span + 8}" y1="${base}" y2="${base}" stroke="#c8cdd4"/><line x1="${xb - 8}" x2="${xb + span + 8}" y1="${base}" y2="${base}" stroke="#c8cdd4"/>
-        ${group(xa, MEAN, "a")}${group(xb, MEAN, "b")}
-        <line class="la" x1="${xa - 8}" x2="${xa + span + 8}" y1="${base - MEAN}" y2="${base - MEAN}" stroke="#c99a1b" stroke-width="1.4" stroke-dasharray="4 3"/>
-        <line class="lb" x1="${xb - 8}" x2="${xb + span + 8}" y1="${base - MEAN}" y2="${base - MEAN}" stroke="#c99a1b" stroke-width="1.4" stroke-dasharray="4 3"/>
-        <path d="M${xa + span + 20} ${base - 46}H${xb - 24}M${xb - 29} ${base - 50.5}l6 4.5-6 4.5" fill="none" stroke="#9aa4b1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="${(xa + span + xb) / 2}" y="${base - 55}" text-anchor="middle" font-size="14" fill="#8a6100"><tspan font-style="italic">h̄</tspan> × <tspan font-style="italic">s</tspan></text>
-        <g font-size="13" fill="#5d646e" text-anchor="middle"><text x="${xa + span / 2}" y="${base + 20}">image tokens <tspan font-style="italic">h</tspan></text><text x="${xb + span / 2}" y="${base + 20}">after DAVE, <tspan font-style="italic">h′</tspan></text>
-          <text x="${W / 2}" y="${base + 46}" fill="#8c939c" font-size="12.5">one early rollout step, inside one transformer block</text></g></svg>`;
-      svg = d3.select(mount).select("svg");
+        ${group(xa, "a")}${group(xb, "b")}
+        <line class="la" x1="${xa - 8}" x2="${xa + span + 8}" stroke="#c99a1b" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <line class="lb" x1="${xb - 8}" x2="${xb + span + 8}" stroke="#c99a1b" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <path d="M${xa + span + 22} ${base - 70}H${xb - 26}M${xb - 31} ${base - 74.5}l6 4.5-6 4.5" fill="none" stroke="#9aa4b1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="${(xa + span + xb) / 2}" y="${base - 80}" text-anchor="middle" font-size="15" fill="#8a6100"><tspan font-style="italic">h̄</tspan> × <tspan font-style="italic">s</tspan></text>
+        <text class="sv" x="${(xa + span + xb) / 2}" y="${base - 50}" text-anchor="middle" font-size="13" font-weight="700" fill="#8a6100"></text>
+        <g font-size="13.5" fill="#5d646e" text-anchor="middle"><text x="${xa + span / 2}" y="${base + 22}">image tokens <tspan font-style="italic">h</tspan></text><text x="${xb + span / 2}" y="${base + 22}">after DAVE, <tspan font-style="italic">h′</tspan></text>
+          <text x="${W / 2}" y="${base + 46}" fill="#8c939c" font-size="12.5">one early rollout step, inside one transformer block</text></g></svg>
+      <div class="ctl"><label for="dave-s">scale <i>s</i></label><input id="dave-s" type="range" min="0" max="1" step="0.05" value="${S0}"><output>${S0.toFixed(2)}</output></div>`;
+    const svg = d3.select(mount).select("svg"), input = mount.querySelector("input"), out = mount.querySelector("output"), toks = svg.selectAll(".tok");
+    const place = (sel, mean, ms) => sel.each(function () {
+      const r = +this.dataset.r, g = d3.select(this), body = Math.max(0, mean + Math.min(r, 0));
+      (ms ? g.select(".m").transition().duration(ms).ease(d3.easeCubicInOut) : g.select(".m").interrupt()).attr("y", base - body).attr("height", body);
+      (ms ? g.select(".r").transition().duration(ms).ease(d3.easeCubicInOut) : g.select(".r").interrupt()).attr("y", r > 0 ? base - mean - r : base - mean);
+    });
+    const line = (sel, mean, ms) => (ms ? sel.transition().duration(ms).ease(d3.easeCubicInOut) : sel.interrupt()).attr("y1", base - mean).attr("y2", base - mean);
+    function set(v, ms) {
+      cur = v;
+      place(svg.selectAll(".tok.b"), MEAN * v, ms); line(svg.select(".lb"), MEAN * v, ms);
+      svg.select(".sv").text(`s = ${v.toFixed(2)}`); out.textContent = v.toFixed(2); input.value = v;
     }
-    function settle(animate) {
-      const m1 = MEAN * S, dur = animate ? I.dur(1300) : 0, delay = animate ? I.dur(700) : 0;
-      svg.selectAll("g.b").each(function () {
-        const r = +this.dataset.r, g = d3.select(this), body = m1 + Math.min(r, 0);
-        g.select(".m").transition().delay(delay).duration(dur).ease(d3.easeCubicInOut).attr("y", base - body).attr("height", body);
-        g.select(".r").transition().delay(delay).duration(dur).ease(d3.easeCubicInOut).attr("y", r > 0 ? base - m1 - r : base - m1);
-      });
-      svg.select(".lb").transition().delay(delay).duration(dur).ease(d3.easeCubicInOut).attr("y1", base - m1).attr("y2", base - m1);
-    }
-    return { render() { draw(); settle(false); }, play() { draw(); settle(true); } };
+    place(svg.selectAll(".tok.a"), MEAN, 0); line(svg.select(".la"), MEAN, 0);
+    input.addEventListener("input", () => set(+input.value, 0));
+    // a token: the same token before and after, with its mean and residual
+    I.interact(toks, {
+      enter(ev) {
+        const i = +this.dataset.i, r = +this.dataset.r, u = (v) => (v / 100).toFixed(2).replace("-", "−");
+        toks.attr("opacity", function () { return +this.dataset.i === i ? 1 : 0.3; });
+        I.tip.show(I.card({ title: `Image token ${i + 1}`, sub: "illustrative values", rows: [
+          { k: "Token mean <i>h̄</i>", v: u(MEAN), color: YEL }, { k: "Residual <i>h</i> − <i>h̄</i>", v: (r > 0 ? "+" : "") + u(r), color: BLU },
+          { k: "Before, <i>h</i>", v: u(MEAN + r) }, { k: `After, <i>s</i> = ${cur.toFixed(2)}`, v: u(MEAN * cur + r), on: true }] }), ev);
+      },
+      move(ev) { I.tip.move(ev); },
+      leave() { toks.attr("opacity", 1); I.tip.hide(); },
+    });
+    return { render() { set(cur, 0); }, play() { set(1, 0); setTimeout(() => set(S0, I.dur(1300)), I.dur(700)); } };
   });
 })();

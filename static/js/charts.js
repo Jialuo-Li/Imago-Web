@@ -309,25 +309,39 @@
     const bw = (W - m.l - m.r) / BENCH.length, xc = (i) => m.l + bw * (i + 0.5);
     const y = d3.scaleLinear().domain(yDomain).range([strip + H2, strip + 14]);
     // column bands for hover
-    const band = svg.append("g").selectAll("rect").data(BENCH).join("rect").attr("class", "colband").attr("x", (d, i) => m.l + bw * i + 2).attr("y", 0).attr("width", bw - 4).attr("height", strip + H2 + 46).attr("rx", 8).attr("opacity", 0);
+    const band = svg.append("g").selectAll("rect").data(BENCH).join("rect").attr("class", "colband").attr("x", (d, i) => m.l + bw * i + 2).attr("y", strip).attr("width", bw - 4).attr("height", H2 + 46).attr("rx", 8).attr("opacity", 0);
     if (strip) {
       const ps = bw - 14, top = 4, sx = d3.scaleLinear().domain([0, 1]).range([4, ps - 4]), sy = d3.scaleLinear().domain([0, 1]).range([strip - 22, top + 4]);
       BENCH.forEach((b, i) => {
         const g = svg.append("g").attr("transform", `translate(${m.l + bw * i + 7} 0)`), pts = points[b.key] || [];
         g.append("rect").attr("class", "pframe").attr("y", top).attr("width", ps).attr("height", strip - 22).attr("rx", 7).attr("fill", "#fff").attr("stroke", "#e3e6ea");
         series.forEach((s) => {
-          const xy = pts.map((p) => [p.x[s], p.y]).filter((q) => q[0] != null && q[1] != null);
+          const xy = pts.filter((p) => p.x[s] != null && p.y != null).map((p) => Object.assign([p.x[s], p.y], { model: p.model, b }));
           if (xy.length < 2) return;
           const mx = d3.mean(xy, (q) => q[0]), my = d3.mean(xy, (q) => q[1]), k = d3.sum(xy, (q) => (q[0] - mx) * (q[1] - my)) / d3.sum(xy, (q) => (q[0] - mx) ** 2), c = my - k * mx;
           const clip = (v) => Math.max(0, Math.min(1, v)), x0 = k > 0 ? clip((0 - c) / k) : clip((1 - c) / k), x1 = k > 0 ? clip((1 - c) / k) : clip((0 - c) / k);
           const a = Math.min(x0, x1), bb = Math.max(x0, x1) || 1;
           g.append("line").attr("data-s", s).attr("x1", sx(a)).attr("y1", sy(clip(k * a + c))).attr("x2", sx(bb)).attr("y2", sy(clip(k * bb + c))).attr("stroke", color[s]).attr("stroke-width", s === strong ? 2.4 : 1.2).attr("opacity", s === strong ? 1 : 0.7);
-          g.append("g").attr("data-s", s).attr("class", s === strong ? "pts" : "pts weak").selectAll("circle").data(xy).join("circle").attr("cx", (q) => sx(q[0])).attr("cy", (q) => sy(q[1])).attr("r", s === strong ? 2.3 : 1.8).attr("fill", color[s]);
+          g.append("g").attr("data-s", s).attr("class", s === strong ? "pts" : "pts weak").selectAll("circle").data(xy).join("circle").attr("class", s === strong ? "sp" : null).attr("cx", (q) => sx(q[0])).attr("cy", (q) => sy(q[1])).attr("r", s === strong ? 2.3 : 1.8).attr("fill", color[s]);
         });
         pop(g, anim, 100 + i * 110, 500);
       });
       svg.append("text").attr("class", "axis-title").attr("transform", `translate(${m.l - 34} ${strip / 2 - 8}) rotate(-90)`).attr("text-anchor", "middle").text("Benchmark");
       svg.append("text").attr("x", m.l + 8).attr("y", strip - 6).attr("font-size", 11.5).attr("fill", "#8c939c").text("x: reward →");
+    }
+    if (strip) {
+      // one T2I model across the seven benchmarks
+      const sp = svg.selectAll("circle.sp").style("cursor", "pointer");
+      I.interact(sp, {
+        enter(ev, q) {
+          sp.attr("r", (o) => (o.model === q.model ? 5 : 2.3)).attr("stroke", (o) => (o.model === q.model ? "#17191c" : null)).attr("stroke-width", 1.4).attr("opacity", (o) => (o.model === q.model ? 1 : 0.35));
+          sp.filter((o) => o.model === q.model).raise();
+          I.tip.show(I.card({ title: I.esc(q.model), sub: `one of ${P.nModels} T2I models · ${I.esc(strong)} and benchmark score, min–max normalized`,
+            rows: BENCH.map((b) => { const o = (points[b.key] || []).find((pp) => pp.model === q.model); return o ? { k: b.name, v: `${f(o.x[strong], 2)} · ${f(o.y, 2)}`, color: REG[b.regime], on: b === q.b } : null; }).filter(Boolean) }), ev);
+        },
+        move(ev) { I.tip.move(ev); },
+        leave() { sp.attr("r", 2.3).attr("stroke", null).attr("opacity", 1); I.tip.hide(); },
+      });
     }
     axisY(svg, y, m.l, W - m.r, { ticks: yTicks, fmt: (d) => d3.format(yDomain[1] - yDomain[0] < 0.3 ? ".2f" : ".1f")(d).replace("-", "−"), title: "Pearson r" });
     if (yDomain[0] < 0) svg.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(0) + 0.5).attr("y2", y(0) + 0.5).attr("stroke", "#c8cdd4");
@@ -408,27 +422,51 @@
   /* ================================================================ ProbScore versus SpectraReward */
   fig("spectra", (el, mount, anim) => {
     const D = P.spectra, keys = ["flux", "zimage"], S = ["ProbScore", "SpectraReward"];
-    const narrow = mount.clientWidth < 640, cols = narrow ? 1 : 2, ph = 200, gapX = 34;
+    const narrow = mount.clientWidth < 640, cols = narrow ? 1 : 2, ph = 210, gapX = 34;
     const H = (ph + 46) * (2 / cols), { svg, W: W0 } = canvas(mount, H), W = (W0 - (cols - 1) * gapX) / cols, m = { l: 46, r: 4, t: 26 };
     legend(el, S.map((s) => ({ name: s, color: RCOL[s], dot: true })), (name) => focus(svg, name));
+    const panels = [];
     keys.forEach((k, pi) => {
       const g = svg.append("g").attr("transform", `translate(${(pi % cols) * (W + gapX)} ${Math.floor(pi / cols) * (ph + 46)})`), all = S.flatMap((s) => D[k][s]);
-      const y = d3.scaleLinear().domain([Math.min(0, Math.floor(d3.min(all) / 2) * 2), Math.ceil(d3.max(all) / 2) * 2]).range([ph, m.t]);
+      const y = d3.scaleLinear().domain([Math.min(0, Math.floor(d3.min(all) / 2) * 2), Math.ceil((d3.max(all) + 0.6) / 2) * 2]).range([ph, m.t]);
       const bw = (W - m.l - m.r) / 7, xc = (i) => m.l + bw * (i + 0.5);
       panelTitle(g, m.l, 14, MODEL[k]);
       axisY(g, y, m.l, W - m.r, { ticks: 5, fmt: (d) => (d > 0 ? "+" : "") + d + "%", title: pi % cols === 0 ? "Gain over base" : null, off: 38 });
-      benchAxis(g, xc, ph, bw, { short: true });
-      const band = g.append("g").selectAll("rect").data(BENCH).join("rect").attr("class", "colband").attr("x", (d, i) => m.l + bw * i + 1).attr("y", m.t - 4).attr("width", bw - 2).attr("height", ph - m.t + 12).attr("rx", 6).attr("opacity", 0);
-      BENCH.forEach((b, i) => {
-        const a = D[k].ProbScore[i], s = D[k].SpectraReward[i];
-        const ln = g.append("line").attr("x1", xc(i)).attr("x2", xc(i)).attr("y1", y(s)).attr("y2", anim ? y(s) : y(a)).attr("stroke", BLUE).attr("stroke-width", 2).attr("opacity", 0.35);
-        const d0 = g.append("circle").attr("data-s", "SpectraReward").attr("cx", xc(i)).attr("cy", y(s)).attr("r", 4.6).attr("fill", "#fff").attr("stroke", RCOL.SpectraReward).attr("stroke-width", 2.2);
-        const d1 = g.append("circle").attr("data-s", "ProbScore").attr("cx", xc(i)).attr("cy", anim ? y(s) : y(a)).attr("r", 5.6).attr("fill", BLUE);
+      const ax = benchAxis(g, xc, ph, bw, { short: true });
+      const band = g.append("g").selectAll("rect").data(BENCH).join("rect").attr("class", "colband").attr("x", (d, i) => m.l + bw * i + 1).attr("y", m.t - 4).attr("width", bw - 2).attr("height", ph - m.t + 34).attr("rx", 7).attr("opacity", 0);
+      const marks = BENCH.map((b, i) => {
+        const a = D[k].ProbScore[i], sp = D[k].SpectraReward[i];
+        const ln = g.append("line").attr("pointer-events", "none").attr("x1", xc(i)).attr("x2", xc(i)).attr("y1", y(sp)).attr("y2", anim ? y(sp) : y(a)).attr("stroke", BLUE).attr("stroke-width", 2).attr("opacity", 0.35);
+        const d0 = g.append("circle").attr("data-s", "SpectraReward").attr("cx", xc(i)).attr("cy", y(sp)).attr("r", 4.6).attr("fill", "#fff").attr("stroke", RCOL.SpectraReward).attr("stroke-width", 2.2);
+        const d1 = g.append("circle").attr("data-s", "ProbScore").attr("cx", xc(i)).attr("cy", anim ? y(sp) : y(a)).attr("r", 5.6).attr("fill", BLUE);
         if (anim) { pop(d0, true, 150 + i * 70, 300); d1.attr("opacity", 0); T(ln, 700, 700 + i * 90).attr("y2", y(a)); T(d1, 700, 700 + i * 90).attr("opacity", 1).attr("cy", y(a)); }
+        return { a, sp, ln, d0, d1 };
+      });
+      // values of the hovered benchmark, written beside its two marks in both panels
+      const hov = g.append("g").attr("pointer-events", "none").attr("opacity", 0);
+      const ta = halo(hov.append("text").attr("font-size", 12.5).attr("font-weight", 700).attr("fill", BLUE_D)), ts = halo(hov.append("text").attr("font-size", 12.5).attr("font-weight", 700).attr("fill", "#1d8ea3"));
+      panels.push({
+        show(i) {
+          const q = marks[i], right = i < 5, dx = right ? 11 : -11;
+          let ya = y(q.a) + 4, ys = y(q.sp) + 4;
+          if (Math.abs(ya - ys) < 14) { const mid = (ya + ys) / 2, up = q.a >= q.sp ? -1 : 1; ya = mid + up * 7.5; ys = mid - up * 7.5; }
+          band.attr("opacity", (o, j) => (j === i ? 1 : 0));
+          ax.selectAll(".bl").classed("on", function () { return +this.dataset.b === i; });
+          marks.forEach((o, j) => { o.d1.transition().duration(I.uiDur(150)).attr("r", j === i ? 7.2 : 5.6); o.d0.transition().duration(I.uiDur(150)).attr("r", j === i ? 6 : 4.6); o.ln.attr("opacity", j === i ? 0.8 : 0.35); });
+          ta.attr("x", xc(i) + dx).attr("y", ya).attr("text-anchor", right ? "start" : "end").text(`${signed(q.a, 2)}%`);
+          ts.attr("x", xc(i) + dx).attr("y", ys).attr("text-anchor", right ? "start" : "end").text(`${signed(q.sp, 2)}%`);
+          hov.attr("opacity", 1);
+        },
+        hide() { band.attr("opacity", 0); hov.attr("opacity", 0); ax.selectAll(".bl").classed("on", false); marks.forEach((o) => { o.d1.transition().duration(I.uiDur(150)).attr("r", 5.6); o.d0.transition().duration(I.uiDur(150)).attr("r", 4.6); o.ln.attr("opacity", 0.35); }); },
       });
       I.interact(band, {
-        enter(ev, b) { const i = BENCH.indexOf(b); band.attr("opacity", (o) => (o === b ? 1 : 0)); I.tip.show(I.card({ title: I.esc(b.name), color: REG[b.regime], sub: `${MODEL[k]} · relative gain over base`, rows: S.map((s) => ({ k: s, color: RCOL[s], v: signed(D[k][s][i], 2) + "%", on: s === "ProbScore" })) }), ev); },
-        move(ev) { I.tip.move(ev); }, leave() { band.attr("opacity", 0); I.tip.hide(); },
+        enter(ev, b) {
+          const i = BENCH.indexOf(b);
+          panels.forEach((q) => q.show(i));
+          I.tip.show(I.card({ title: I.esc(b.name), color: REG[b.regime], sub: `${b.regime} prompts · relative gain over the base model`,
+            rows: keys.flatMap((kk) => S.map((sr) => ({ k: `${sr} · ${MODEL[kk]}`, color: RCOL[sr], v: `${signed(D[kk][sr][i], 2)}%`, on: sr === "ProbScore" }))) }), ev);
+        },
+        move(ev) { I.tip.move(ev); }, leave() { panels.forEach((q) => q.hide()); I.tip.hide(); },
       });
     });
   });
@@ -526,7 +564,7 @@
       g.append("g").attr("class", "axis").selectAll("text").data(tk).join("text").attr("x", (d) => x(d)).attr("y", ph + 17).attr("text-anchor", "middle").text((d) => `+${d}%`);
       if (pi >= keys.length - cols) g.append("text").attr("class", "axis-title").attr("x", (x.range()[0] + x.range()[1]) / 2).attr("y", ph + 37).attr("text-anchor", "middle").text("Mean relative gain over base");
       const rows = g.append("g").selectAll("g").data(S).join("g").attr("class", "cell").attr("transform", (d, i) => `translate(0 ${yc(i)})`);
-      rows.append("rect").attr("x", 0).attr("y", -rowH / 2 + 2).attr("width", pw).attr("height", rowH - 4).attr("rx", 8).attr("fill", (d, i) => (i === best ? "var(--c-corpus-bg)" : "transparent"));
+      rows.append("rect").attr("class", "rowbg").attr("data-row", (d, i) => i).attr("x", 0).attr("y", -rowH / 2 + 2).attr("width", pw).attr("height", rowH - 4).attr("rx", 8).attr("fill", (d, i) => (i === best ? "var(--c-corpus-bg)" : "transparent")).attr("data-fill", (d, i) => (i === best ? "var(--c-corpus-bg)" : "transparent"));
       rows.append("text").attr("x", lab + 8).attr("y", 4.5).attr("text-anchor", "end").attr("font-size", 13.5).attr("font-weight", (d, i) => (i === best ? 700 : 400)).attr("fill", (d, i) => (i === best ? INK : "#33383f"))
         .html((d) => d.replace(/Imago/g, '<tspan font-style="italic">Imago</tspan>'));
       rows.each(function (d, i) {
@@ -539,8 +577,14 @@
         if (anim) { const dl = 500 + i * 180; T(ln, 800, dl).ease(d3.easeCubicOut).attr("x2", x(b) - 7); T(dot, 800, dl).ease(d3.easeCubicOut).attr("cx", x(b)).attr("opacity", 1); pop(tb, true, dl + 600, 350); }
       });
       I.interact(rows, {
-        enter(ev, d) { const i = S.indexOf(d); I.tip.show(I.card({ title: I.esc(d).replace(/Imago/g, "<i>Imago</i>"), sub: `${MODEL[k]} · mean relative gain over base`, rows: [{ k: "Single-stage", v: `+${f(D[k].single[i], 2)}%` }, { k: "Two-stage", v: `+${f(D[k].two[i], 2)}%`, on: true, color: BLUE }] }), ev); },
-        move(ev) { I.tip.move(ev); }, leave() { I.tip.hide(); },
+        enter(ev, d) {
+          const i = S.indexOf(d);
+          svg.selectAll(".rowbg").attr("fill", function () { return +this.dataset.row === i ? "#eef3fb" : this.dataset.fill; });
+          I.tip.show(I.card({ title: I.esc(d).replace(/Imago/g, "<i>Imago</i>"), sub: "mean relative gain over the base model", rows: keys.flatMap((kk) => [
+            { k: `${MODEL[kk]} · single-stage`, v: `+${f(D[kk].single[i], 2)}%`, on: false }, { k: `${MODEL[kk]} · two-stage`, v: `+${f(D[kk].two[i], 2)}%`, on: true, color: BLUE }]) }), ev);
+        },
+        move(ev) { I.tip.move(ev); },
+        leave() { svg.selectAll(".rowbg").attr("fill", function () { return this.dataset.fill; }); I.tip.hide(); },
       });
     });
   });
@@ -555,7 +599,7 @@
 
   /* ================================================================ compositional gain versus GPU hours */
   fig("speedup", (el, mount, anim) => {
-    const D = P.tree.speedup, ph = 190, L = trio(mount, ph, { bottom: 46 });
+    const D = P.tree.speedup, ph = 210, L = trio(mount, ph, { bottom: 46 });
     legend(el, [{ name: "Tree sampling", color: BLUE }, { name: "Independent sampling", color: PALE }], (name) => focus(L.svg, name));
     TRIO.forEach((k, i) => {
       const [ox, oy] = L.at(i), g = L.svg.append("g").attr("transform", `translate(${ox} ${oy})`), m = { l: 54, r: 8, t: 12 };
@@ -563,10 +607,11 @@
       const x = d3.scaleLinear().domain([0, d3.max(all, (d) => d[0]) * 1.04]).range([m.l, L.pw - m.r]).nice(4);
       const y = d3.scaleLinear().domain([Math.floor(d3.min(all, (d) => d[1]) - 0.6), Math.ceil(d3.max(all, (d) => d[1]) + 0.8)]).range([ph, m.t]);
       axisY(g, y, m.l, L.pw - m.r, { ticks: 4, fmt: (d) => `+${d}%`, title: i % L.cols === 0 ? "Mean relative gain" : null, off: 44 });
-      axisX(g, x, ph, { ticks: 4, title: i >= 3 - L.cols || L.cols === 3 ? (L.cols === 3 && i !== 1 ? null : "GPU hours") : null });
-      g.append("text").attr("x", L.pw - m.r - 6).attr("y", ph - 10).attr("text-anchor", "end").attr("font-size", 13).attr("font-weight", 700).attr("fill", INK).text(MODEL[k]);
+      axisX(g, x, ph, { ticks: 4, title: L.cols === 3 ? (i === 1 ? "GPU hours" : null) : "GPU hours" });
+      halo(g.append("text").attr("x", L.pw - m.r - 6).attr("y", ph - 10).attr("text-anchor", "end").attr("font-size", 13).attr("font-weight", 700).attr("fill", INK).text(MODEL[k]));
       const line = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));
-      [["Independent sampling", ind, PALE, 3.2, 0], ["Tree sampling", tr, BLUE, 3.6, 900]].forEach(([name, pts, col, sw, dl]) => {
+      const SER = [["Independent sampling", ind, PALE, 3.2, 0], ["Tree sampling", tr, BLUE, 3.6, 900]];
+      SER.forEach(([name, pts, col, sw, dl]) => {
         const sg = g.append("g").attr("data-s", name);
         drawLine(sg.append("path").attr("d", line(pts)).attr("fill", "none").attr("stroke", col).attr("stroke-width", sw).attr("stroke-linejoin", "round").attr("stroke-linecap", "round"), anim, 1000, 200 + dl);
         pop(sg.selectAll("circle").data(pts).join("circle").attr("cx", (d) => x(d[0])).attr("cy", (d) => y(d[1])).attr("r", 4.2).attr("fill", col), anim, (d, j) => 200 + dl + j * (1000 / pts.length), 250);
@@ -576,25 +621,44 @@
       let hit = null;
       for (let j = 1; j < tr.length && hit == null; j++) if (tr[j][1] >= end[1] && tr[j - 1][1] < end[1]) hit = tr[j - 1][0] + (tr[j][0] - tr[j - 1][0]) * (end[1] - tr[j - 1][1]) / (tr[j][1] - tr[j - 1][1]);
       if (hit == null && tr[0][1] >= end[1]) hit = tr[0][0];
+      const a = g.append("g");
       if (hit != null) {
-        const a = g.append("g");
         a.append("line").attr("x1", x(end[0]) - 7).attr("x2", x(hit) + 3).attr("y1", y(end[1])).attr("y2", y(end[1])).attr("stroke", INK).attr("stroke-width", 1.6);
         a.append("path").attr("d", `M${x(hit) + 9} ${y(end[1]) - 5}L${x(hit) + 1} ${y(end[1])}l8 5z`).attr("fill", INK);
         halo(a.append("text").attr("x", (x(end[0]) + x(hit)) / 2 + 6).attr("y", y(end[1]) + 18).attr("text-anchor", "middle").attr("font-size", 13.5).attr("font-weight", 700).attr("fill", INK).text(`${f(D[k].faster, 2)}× faster`));
         pop(a, anim, 2300, 600);
       }
-      const hitbox = g.append("rect").attr("x", m.l).attr("y", m.t).attr("width", L.pw - m.l - m.r).attr("height", ph - m.t).attr("fill", "transparent");
+      // the checkpoint nearest to the pointer: guides to both axes, its values on the axes, a card
+      const hov = g.append("g").attr("pointer-events", "none").attr("opacity", 0);
+      const gx = hov.append("line").attr("class", "xhair"), gy = hov.append("line").attr("class", "xhair"), ring = hov.append("circle").attr("r", 7.5).attr("fill", "none").attr("stroke", INK).attr("stroke-width", 1.8);
+      const bx = hov.append("g"), by = hov.append("g");
+      [bx, by].forEach((b) => { b.append("rect").attr("rx", 5).attr("height", 18).attr("y", -9).attr("fill", INK); b.append("text").attr("fill", "#fff").attr("font-size", 11.5).attr("font-weight", 700).attr("text-anchor", "middle").attr("y", 4); });
+      const badge = (b, cx, cy, t) => { const w = I.textWidth(t, 11.5, 700) + 12; b.attr("transform", `translate(${cx} ${cy})`); b.select("rect").attr("x", -w / 2).attr("width", w); b.select("text").text(t); };
+      const hitbox = g.append("rect").attr("x", m.l).attr("y", m.t).attr("width", L.pw - m.l - m.r).attr("height", ph - m.t).attr("fill", "transparent").style("cursor", "crosshair");
       I.interact(hitbox, {
-        enter(ev) { I.tip.show(I.card({ title: MODEL[k], rows: [{ k: "Tree sampling, final gain", v: `+${f(tr[tr.length - 1][1], 2)}%`, color: BLUE, on: true }, { k: "Independent sampling, final gain", v: `+${f(end[1], 2)}%`, color: PALE },
-          { k: "GPU hours to the same gain", v: `${f(D[k].faster, 2)}× fewer` }] }), ev); },
-        move(ev) { I.tip.move(ev); }, leave() { I.tip.hide(); },
+        sticky: true,
+        move(ev) {
+          const [px, py] = d3.pointer(ev, g.node());
+          let best = null;
+          SER.forEach(([name, pts, col]) => pts.forEach((d, j) => { const dd = Math.hypot(x(d[0]) - px, y(d[1]) - py); if (!best || dd < best.dd) best = { dd, d, j, name, col, n: pts.length }; }));
+          const cx = x(best.d[0]), cy = y(best.d[1]);
+          gx.attr("x1", cx).attr("x2", cx).attr("y1", cy).attr("y2", ph); gy.attr("x1", m.l).attr("x2", cx).attr("y1", cy).attr("y2", cy);
+          ring.attr("cx", cx).attr("cy", cy).attr("stroke", best.name === "Tree sampling" ? BLUE_D : "#6b93d6");
+          badge(bx, Math.max(m.l + 22, Math.min(L.pw - m.r - 22, cx)), ph + 13, `${f(best.d[0], 1)} h`); badge(by, m.l - 24, cy, `+${f(best.d[1], 1)}%`);
+          hov.attr("opacity", 1); a.attr("opacity", 0.25); focus(L.svg, best.name);
+          I.tip.show(I.card({ title: best.name, color: best.col, sub: `${MODEL[k]} · evaluated checkpoint ${best.j + 1} of ${best.n}`, rows: [
+            { k: "GPU hours", v: f(best.d[0], 1) }, { k: "Mean relative gain", v: `+${f(best.d[1], 2)}%`, on: true },
+            { k: "Final gain, tree sampling", v: `+${f(tr[tr.length - 1][1], 2)}%`, color: BLUE }, { k: "Final gain, independent sampling", v: `+${f(end[1], 2)}%`, color: PALE }],
+            note: `Tree sampling reaches the final gain of independent sampling ${f(D[k].faster, 2)}× faster.` }), ev);
+        },
+        leave() { hov.attr("opacity", 0); a.attr("opacity", 1); focus(L.svg, null); I.tip.hide(); },
       });
     });
   });
 
   /* ================================================================ per-group reward-gradient variance */
   fig("gradvar", (el, mount, anim) => {
-    const D = P.tree.gradvar, ph = 210, L = trio(mount, ph, { bottom: 44 });
+    const D = P.tree.gradvar, ph = 230, L = trio(mount, ph, { bottom: 44 });
     legend(el, [{ name: "Tree sampling", color: BLUE, dot: true }, { name: "Independent sampling", color: GRAY, dot: true }], (name) => focus(L.svg, name));
     TRIO.forEach((k, i) => {
       const [ox, oy] = L.at(i), g = L.svg.append("g").attr("transform", `translate(${ox} ${oy})`), m = { l: 34, r: 6, t: 8 };
@@ -603,23 +667,45 @@
       axisX(g, x, ph, { ticks: [-4, -2, 0, 2, 4], fmt: (d) => String(d).replace("-", "−"), title: L.cols === 3 ? (i === 1 ? "Random direction 1 (σ)" : null) : "Random direction 1 (σ)" });
       g.append("clipPath").attr("id", `gv-${k}`).append("rect").attr("x", m.l).attr("y", m.t).attr("width", L.pw - m.l - m.r).attr("height", ph - m.t);
       const inner = g.append("g").attr("clip-path", `url(#gv-${k})`);
-      [["Independent sampling", D[k].independent, GRAY, 0.5], ["Tree sampling", D[k].tree, BLUE, 0.75]].forEach(([name, S, col, op], si) => {
+      const SER = [["Independent sampling", D[k].independent, GRAY, 0.5, "#6b7480"], ["Tree sampling", D[k].tree, BLUE, 0.75, BLUE_D]], ell = {};
+      SER.forEach(([name, S, col, op, edge], si) => {
         const sg = inner.append("g").attr("data-s", name), e = S.ellipse;
         pop(sg.append("g").selectAll("circle").data(S.pts).join("circle").attr("cx", (d) => x(d[0])).attr("cy", (d) => y(d[1])).attr("r", 1.9).attr("fill", col).attr("opacity", op), anim, (d, j) => 150 + si * 900 + (j % 40) * 12, 300);
-        const el2 = sg.append("ellipse").attr("cx", x(e.cx)).attr("cy", y(e.cy)).attr("rx", Math.abs(x(e.rx) - x(0))).attr("ry", Math.abs(y(e.ry) - y(0)))
-          .attr("transform", `rotate(${-e.angleDeg} ${x(e.cx)} ${y(e.cy)})`).attr("fill", col).attr("fill-opacity", 0.08).attr("stroke", si ? BLUE_D : "#6b7480").attr("stroke-width", 1.8);
-        pop(el2, anim, 700 + si * 900, 600);
+        ell[name] = sg.append("ellipse").attr("cx", x(e.cx)).attr("cy", y(e.cy)).attr("rx", anim ? 0 : Math.abs(x(e.rx) - x(0))).attr("ry", anim ? 0 : Math.abs(y(e.ry) - y(0)))
+          .attr("transform", `rotate(${-e.angleDeg} ${x(e.cx)} ${y(e.cy)})`).attr("fill", col).attr("fill-opacity", 0.08).attr("stroke", edge).attr("stroke-width", 1.8);
+        if (anim) T(ell[name], 900, 700 + si * 900).ease(d3.easeCubicOut).attr("rx", Math.abs(x(e.rx) - x(0))).attr("ry", Math.abs(y(e.ry) - y(0)));
       });
       halo(g.append("text").attr("x", m.l + 8).attr("y", m.t + 16).attr("font-size", 13.5).attr("font-weight", 700).attr("fill", BLUE_D).text(`−${D[k].reduction}% variance`));
       halo(g.append("text").attr("x", L.pw - m.r - 6).attr("y", ph - 10).attr("text-anchor", "end").attr("font-size", 13).attr("font-weight", 700).attr("fill", INK).text(MODEL[k]));
+      const ring = g.append("circle").attr("r", 5.5).attr("fill", "none").attr("stroke", INK).attr("stroke-width", 1.8).attr("opacity", 0).attr("pointer-events", "none");
+      const hitbox = g.append("rect").attr("x", m.l).attr("y", m.t).attr("width", L.pw - m.l - m.r).attr("height", ph - m.t).attr("fill", "transparent").style("cursor", "crosshair");
+      const sig = (v) => f(v, 2).replace("-", "−");
+      I.interact(hitbox, {
+        sticky: true,
+        move(ev) {
+          const [px, py] = d3.pointer(ev, g.node());
+          let best = null;
+          SER.forEach(([name, S, col]) => S.pts.forEach((d) => { const dd = Math.hypot(x(d[0]) - px, y(d[1]) - py); if (!best || dd < best.dd) best = { dd, d, name, col }; }));
+          ring.attr("cx", x(best.d[0])).attr("cy", y(best.d[1])).attr("opacity", 1);
+          focus(L.svg, best.name);
+          SER.forEach(([name]) => ell[name].attr("stroke-width", name === best.name ? 3 : 1.8));
+          const ax = (S) => `${f(S.ellipse.rx, 2)} × ${f(S.ellipse.ry, 2)} σ`;
+          I.tip.show(I.card({ title: best.name, color: best.col, sub: `${MODEL[k]} · one prompt group`, rows: [
+            { k: "Projected reward gradient", v: `(${sig(best.d[0])}, ${sig(best.d[1])}) σ`, on: true },
+            { k: "2σ ellipse, tree sampling", v: ax(D[k].tree), color: BLUE }, { k: "2σ ellipse, independent sampling", v: ax(D[k].independent), color: GRAY },
+            { k: "Variance under tree sampling", v: `−${D[k].reduction}%` }] }), ev);
+        },
+        leave() { ring.attr("opacity", 0); focus(L.svg, null); SER.forEach(([name]) => ell[name].attr("stroke-width", 1.8)); I.tip.hide(); },
+      });
     });
   });
 
   /* ================================================================ reward and diversity during training (half width) */
   fig("collapse", (el, mount, anim) => {
-    const D = P.dave.collapse, ph = 92, gap = 26, H = (ph + gap) * 3 + 22, { svg, W } = canvas(mount, H), m = { l: 34, r: 36, t: 8 };
+    const D = P.dave.collapse, ph = 104, gap = 28, H = (ph + gap) * 3 + 22, { svg, W } = canvas(mount, H), m = { l: 34, r: 36, t: 8 };
     legend(el, [{ name: "Training reward", color: BLUE }, { name: "DreamSim diversity", color: CORAL }], (name) => focus(svg, name));
     const rmax = Math.ceil(d3.max(TRIO, (k) => d3.max(D[k].reward)) * 10) / 10, dmax = Math.ceil(d3.max(TRIO, (k) => d3.max(D[k].diversity)) * 10) / 10;
+    const panels = [];
     TRIO.forEach((k, i) => {
       const g = svg.append("g").attr("transform", `translate(0 ${i * (ph + gap)})`), S = D[k];
       const x = d3.scaleLinear().domain([0, d3.max(S.steps)]).range([m.l, W - m.r]), yr = d3.scaleLinear().domain([0, rmax]).range([ph, m.t]), yd = d3.scaleLinear().domain([0, dmax]).range([ph, m.t]);
@@ -630,6 +716,32 @@
       const ln = (ys, sc) => d3.line().x((d, j) => x(S.steps[j])).y((d) => sc(d))(ys);
       drawLine(g.append("path").attr("data-s", "Training reward").attr("d", ln(S.reward, yr)).attr("fill", "none").attr("stroke", BLUE).attr("stroke-width", 2.8), anim, 1500, 200 + i * 200);
       drawLine(g.append("path").attr("data-s", "DreamSim diversity").attr("d", ln(S.diversity, yd)).attr("fill", "none").attr("stroke", CORAL).attr("stroke-width", 2.8), anim, 1500, 200 + i * 200);
+      // the hovered step: a guide, a dot and a value on each curve; all three panels answer at the same step
+      const hov = g.append("g").attr("pointer-events", "none").attr("opacity", 0), guide = hov.append("line").attr("class", "xhair").attr("y1", m.t).attr("y2", ph);
+      const dr = hov.append("circle").attr("r", 4.6).attr("fill", BLUE).attr("stroke", "#fff").attr("stroke-width", 1.5), dd = hov.append("circle").attr("r", 4.6).attr("fill", CORAL).attr("stroke", "#fff").attr("stroke-width", 1.5);
+      const tr = halo(hov.append("text").attr("font-size", 12).attr("font-weight", 700).attr("fill", BLUE_D)), td = halo(hov.append("text").attr("font-size", 12).attr("font-weight", 700).attr("fill", "#c23d3d"));
+      const P_ = { k, S, x, show(step) {
+        if (step > d3.max(S.steps)) { hov.attr("opacity", 0); return; }
+        const j = d3.bisectCenter(S.steps, step), cx = x(S.steps[j]), right = cx < W - m.r - 62, dx = right ? 8 : -8, anc = right ? "start" : "end";
+        guide.attr("x1", cx).attr("x2", cx); dr.attr("cx", cx).attr("cy", yr(S.reward[j])); dd.attr("cx", cx).attr("cy", yd(S.diversity[j]));
+        let y1 = yr(S.reward[j]) - 7, y2 = yd(S.diversity[j]) - 7;
+        if (Math.abs(y1 - y2) < 13) { const mid = (y1 + y2) / 2, up = y1 <= y2 ? -1 : 1; y1 = mid + up * 7; y2 = mid - up * 7; }
+        tr.attr("x", cx + dx).attr("y", y1 + 4).attr("text-anchor", anc).text(f(S.reward[j], 2)); td.attr("x", cx + dx).attr("y", y2 + 4).attr("text-anchor", anc).text(f(S.diversity[j], 3));
+        hov.attr("opacity", 1); return j;
+      }, hide() { hov.attr("opacity", 0); } };
+      panels.push(P_);
+      const hitbox = g.append("rect").attr("x", m.l).attr("y", 0).attr("width", W - m.l - m.r).attr("height", ph).attr("fill", "transparent").style("cursor", "crosshair");
+      I.interact(hitbox, {
+        sticky: true,
+        move(ev) {
+          const step = Math.round(x.invert(d3.pointer(ev, g.node())[0]));
+          panels.forEach((q) => q.show(step));
+          const j = d3.bisectCenter(S.steps, step);
+          I.tip.show(I.card({ title: `Training step ${S.steps[j]}`, sub: "independent sampling", rows: panels.filter((q) => step <= d3.max(q.S.steps)).flatMap((q) => { const jj = d3.bisectCenter(q.S.steps, step); return [
+            { k: `${MODEL[q.k]} · reward`, v: f(q.S.reward[jj], 3), color: BLUE, on: q.k === k }, { k: `${MODEL[q.k]} · diversity`, v: f(q.S.diversity[jj], 3), color: CORAL, on: q.k === k }]; }) }), ev);
+        },
+        leave() { panels.forEach((q) => q.hide()); I.tip.hide(); },
+      });
     });
   });
 
@@ -657,17 +769,18 @@
 
   /* ================================================================ velocity norm ratio with and without NormReg */
   fig("normReg", (el, mount, anim) => {
-    const ROWS = [["Tree sampling", P.tree.norm, (S) => S.end.rho], ["DAVE", P.dave.norm, (S) => S.end]], ph = 112;
-    const narrow = mount.clientWidth < 640, cols = narrow ? 1 : 3, gapX = 22, lead = narrow ? 0 : 0, rowGap = 40;
-    const H = ROWS.length * (3 / cols) * (ph + rowGap) + 8, { svg, W } = canvas(mount, H), pw = (W - lead - (cols - 1) * gapX) / cols;
+    const ROWS = [["Tree sampling", P.tree.norm, (S) => S.end.rho], ["DAVE", P.dave.norm, (S) => S.end]], ph = 124;
+    const narrow = mount.clientWidth < 640, cols = narrow ? 1 : 3, gapX = 22, rowGap = 40;
+    const H = ROWS.length * (3 / cols) * (ph + rowGap) + 8, { svg, W } = canvas(mount, H), pw = (W - (cols - 1) * gapX) / cols;
     legend(el, [{ name: "with NormReg", color: BLUE }, { name: "without NormReg", color: CORAL }], (name) => focus(svg, name));
+    const panels = [];
     ROWS.forEach(([rowName, D, endOf], ri) => TRIO.forEach((k, i) => {
       const S = D[k], end = endOf(S), idx = ri * 3 + i, st = S.rhoSteps || S.steps;
-      const ox = lead + (narrow ? 0 : i * (pw + gapX)), oy = (narrow ? idx : ri) * (ph + rowGap) + 6;
+      const ox = narrow ? 0 : i * (pw + gapX), oy = (narrow ? idx : ri) * (ph + rowGap) + 6;
       const g = svg.append("g").attr("transform", `translate(${ox} ${oy})`), m = { l: 34, r: 40, t: 20 };
-      const hi = d3.max(S.rho.plain.concat(S.rho.reg)), lo = Math.min(0.98, d3.min(S.rho.reg));
+      const hi = d3.max(S.rho.plain.concat(S.rho.reg)), lo = Math.min(0.98, d3.min(S.rho.reg)), dec = hi - lo < 0.5 ? 2 : 1;
       const x = d3.scaleLinear().domain([0, d3.max(st)]).range([m.l, pw - m.r]), y = d3.scaleLinear().domain([lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.1]).range([ph, m.t]);
-      axisY(g, y, m.l, pw - m.r, { ticks: 3, fmt: d3.format(hi - lo < 0.5 ? ".2f" : ".1f"), title: null });
+      axisY(g, y, m.l, pw - m.r, { ticks: 3, fmt: d3.format(`.${dec}f`), title: null });
       if (i === 0 && !narrow) g.append("text").attr("class", "axis-title").attr("transform", `translate(${m.l - 30} ${(ph + m.t) / 2}) rotate(-90)`).attr("text-anchor", "middle").text("Norm ratio ρ");
       axisX(g, x, ph, { ticks: 3, title: (ri === ROWS.length - 1 && (narrow ? i === 2 : i === 1)) ? "Training steps" : null });
       g.append("text").attr("x", m.l + 2).attr("y", 11).attr("font-size", 13).attr("fill", INK).html(`<tspan font-weight="700">${rowName}</tspan><tspan fill="${MUTED}"> · ${MODEL[k]}</tspan>`);
@@ -682,6 +795,32 @@
       lab.append("text").attr("x", pw - m.r + 5).attr("y", ya).attr("fill", "#d9534f").text(f(end.plain, 2));
       lab.append("text").attr("x", pw - m.r + 5).attr("y", yb).attr("fill", BLUE_D).text(f(end.reg, 2));
       pop(lab, anim, 1600, 400);
+      // the hovered step in every panel of the row
+      const hov = g.append("g").attr("pointer-events", "none").attr("opacity", 0), guide = hov.append("line").attr("class", "xhair").attr("y1", m.t).attr("y2", ph);
+      const da = hov.append("circle").attr("r", 4.4).attr("fill", CORAL).attr("stroke", "#fff").attr("stroke-width", 1.5), db = hov.append("circle").attr("r", 4.4).attr("fill", BLUE).attr("stroke", "#fff").attr("stroke-width", 1.5);
+      const ta = halo(hov.append("text").attr("font-size", 12).attr("font-weight", 700).attr("fill", "#c23d3d")), tb = halo(hov.append("text").attr("font-size", 12).attr("font-weight", 700).attr("fill", BLUE_D));
+      const P_ = { ri, k, rowName, S, st, show(step) {
+        if (step > d3.max(st)) { hov.attr("opacity", 0); return; }
+        const j = d3.bisectCenter(st, step), cx = px(j), right = cx < pw - m.r - 50, dx = right ? 8 : -8, anc = right ? "start" : "end";
+        guide.attr("x1", cx).attr("x2", cx); da.attr("cx", cx).attr("cy", y(S.rho.plain[j])); db.attr("cx", cx).attr("cy", y(S.rho.reg[j]));
+        let y1 = y(S.rho.plain[j]) - 7, y2 = y(S.rho.reg[j]) + 15;
+        if (y2 > ph - 2) y2 = y(S.rho.reg[j]) - 7;
+        if (Math.abs(y1 - y2) < 13) y1 = y2 - 13;
+        ta.attr("x", cx + dx).attr("y", y1).attr("text-anchor", anc).text(f(S.rho.plain[j], 2)); tb.attr("x", cx + dx).attr("y", y2).attr("text-anchor", anc).text(f(S.rho.reg[j], 2));
+        hov.attr("opacity", 1); lab.attr("opacity", 0.25);
+      }, hide() { hov.attr("opacity", 0); lab.attr("opacity", 1); } };
+      panels.push(P_);
+      const hitbox = g.append("rect").attr("x", m.l).attr("y", m.t - 6).attr("width", pw - m.l - m.r).attr("height", ph - m.t + 6).attr("fill", "transparent").style("cursor", "crosshair");
+      I.interact(hitbox, {
+        sticky: true,
+        move(ev) {
+          const step = Math.round(x.invert(d3.pointer(ev, g.node())[0])), j = d3.bisectCenter(st, step), row = panels.filter((q) => q.ri === ri);
+          row.forEach((q) => q.show(st[j]));
+          I.tip.show(I.card({ title: `${rowName} · step ${st[j]}`, sub: "velocity norm ratio ρ", rows: row.filter((q) => st[j] <= d3.max(q.st)).flatMap((q) => { const jj = d3.bisectCenter(q.st, st[j]); return [
+            { k: `${MODEL[q.k]} · without NormReg`, v: f(q.S.rho.plain[jj], 2), color: CORAL, on: q.k === k }, { k: `${MODEL[q.k]} · with NormReg`, v: f(q.S.rho.reg[jj], 2), color: BLUE, on: q.k === k }]; }) }), ev);
+        },
+        leave() { panels.forEach((q) => q.hide()); I.tip.hide(); },
+      });
     }));
   });
 
