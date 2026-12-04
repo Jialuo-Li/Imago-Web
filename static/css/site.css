@@ -133,6 +133,7 @@ sup { line-height: 0; }
 /* ------------------------------------------------------------------ sections */
 section.sec { margin-top: 84px; scroll-margin-top: 24px; }
 .kicker { font-family: var(--sans); font-size: 15px; color: var(--muted); margin: 0 0 10px; display: flex; gap: 10px; align-items: center; }
+.kicker .sec-num { font-weight: 700; color: var(--st-ink, var(--blue-d)); letter-spacing: .02em; }
 section.sec > h2 { position: relative; }
 .anchor { position: absolute; left: -38px; top: .12em; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--faint); opacity: 0; transition: opacity .15s, background .15s, color .15s; }
 .anchor svg { width: 17px; height: 17px; }
@@ -556,6 +557,7 @@ figure.plain .fig-head { border-top: 0; padding-top: 0; margin-bottom: 12px; }
 /* takeaway: the stage's tint, a label and one claim per paragraph */
 .takeaway { margin: 38px 0 6px; padding: 18px 24px 18px; background: var(--st-bg); border: 1px solid var(--st); border-radius: 14px; font-size: 18.5px; line-height: 1.55; }
 .takeaway::before { content: "Takeaway"; display: block; font-family: var(--sans); font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--st-ink); margin-bottom: 6px; }
+.takeaway[data-num]::before { content: "Takeaway " attr(data-num); }
 .takeaway p { margin: 0; }
 .takeaway p + p { margin-top: 12px; }
 .takeaway b { color: var(--ink); }

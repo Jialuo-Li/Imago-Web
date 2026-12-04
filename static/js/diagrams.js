@@ -121,7 +121,7 @@
         <div class="ps-b ps-in"><span class="ps-img">${I.scene({}, 104)}</span><p class="ps-prompt">${I.esc(PROMPT)}</p></div></div>
       <div class="ps-card" data-k="mllm"><div class="ps-h">${I.icon("lock")}<span>Frozen MLLM</span></div>
         <div class="ps-b ps-mllm"><div><b>Qwen3.5-9B</b><p>“Score the alignment on a scale from 1 to 10.”</p></div></div></div>
-      <div class="ps-card" data-k="dist"><div class="ps-h">${I.icon("evaluate")}<span>Next-token probability <i>p<sub>θ</sub></i>(<i>s</i>)</span></div>
+      <div class="ps-card" data-k="dist"><div class="ps-h">${I.icon("evaluate")}<span>Next-token probability <i>p<sub>φ</sub></i>(<i>s</i>)</span></div>
         <div class="ps-b ps-dist"><svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Probability of each rating from 1 to 10; the expected rating is ${E.toFixed(1)}">
           <line x1="${bx - 6}" x2="${bx + 10 * step - (step - bw) + 6}" y1="${by}" y2="${by}" stroke="#c8cdd4"/>
           <g class="bars">${p.map((v, i) => `<rect x="${bx + i * step}" width="${bw}" y="${by}" height="0" rx="4" fill="#f9d877" data-i="${i}" data-h="${(v / pMax * hMax).toFixed(1)}"/>`).join("")}</g>
@@ -144,7 +144,7 @@
         const i = +this.dataset.i, sc = i + 1;
         bars.attr("fill", function () { return +this.dataset.i === i ? "#f6c443" : "#fbe7a8"; });
         I.tip.show(I.card({ title: `Rating ${sc}`, color: "#f6c443", sub: "illustrative values", rows: [
-          { k: "Probability <i>p</i>(<i>s</i> = " + sc + ")", v: p[i].toFixed(2), bar: p[i] / pMax, color: "#f6c443" },
+          { k: "Probability <i>p<sub>φ</sub></i>(<i>s</i> = " + sc + ")", v: p[i].toFixed(2), bar: p[i] / pMax, color: "#f6c443" },
           { k: `Adds ${sc} × ${p[i].toFixed(2)}`, v: (sc * p[i]).toFixed(2), on: true }, { k: "Expected rating", v: E.toFixed(2) }, { k: "Reward", v: (E / 10).toFixed(2) }] }), ev);
       },
       move(ev) { I.tip.move(ev); },

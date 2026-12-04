@@ -174,7 +174,7 @@
       ["reward", "Reward", "ProbScore", "zero-shot, Qwen3.5-9B"],
       ["corpus", "Corpus", "<i>Imago</i>-Short → <i>Imago</i>-Long", "two-stage curriculum"],
       ["sampling", "Rollout", "Tree sampling + DAVE", "with NormReg"],
-      ["fixed", "Objective", "DiffusionNFT", "full-parameter, no CFG or KL"],
+      ["fixed", "Objective", "DiffusionNFT", "no CFG or KL"],
     ];
     const models = (P.recipe || []).map((r) => `<div class="mdl"><span>${I.esc(r.base)}</span>${I.icon("arrowr")}<b>${I.esc(r.model)}</b></div>`).join("");
     recipe.innerHTML = ING.map(([st, k, v, sub]) => `<div class="ing" data-stage="${st}"><div class="k">${I.icon(I.stageIcon[st])}${k}</div><div class="v">${v}<small>${sub}</small></div></div>`).join("") +
