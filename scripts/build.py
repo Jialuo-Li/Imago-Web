@@ -432,8 +432,8 @@ def corpus(paper: Paper) -> dict:
 
     total, words = find(r"roughly \$(\d+)\$M prompts averaging \$(\d+)\$ words")
     unique, = find(r"retain \$(\d+)\$K unique candidates")
-    kept, = find(r"refined set of (?:about )?\$(\d+)\$K prompts designated")
-    long_words, = find(r"into four parallel prompts averaging roughly \$(\d+)\$ words")
+    kept, = find(r"(?:about|roughly) \$(\d+)\$K (?:clean )?prompts designated")
+    long_words, = find(r"into four parallel (?:prompts|descriptions) averaging roughly \$(\d+)\$ words")
     return {"funnel": [{"n": f"{total}M", "what": f"Fine-T2I prompts, averaging {words} words"},
                        {"n": f"{unique}K", "what": "unique candidates after similarity-aware deduplication"},
                        {"n": f"{kept}K", "what": "prompts kept by the Qwen3.5-27B filter: Imago-Short"}],
@@ -625,7 +625,7 @@ def dave(paper: Paper, collapse: dict, norm: dict) -> dict:
     # Tab. 6: DreamSim diversity and ProbScore of the initial rollouts, independent sampling and + DAVE.
     label = "tab:dave_init"
     rows = tex_table(paper.text("sections/alg.tex"), label)
-    check_header(rows[1], ["Backbone", "Independent", "+ DAVE", "Independent", "+ DAVE"], label)
+    check_header(rows[1], ["Model", "Independent", "+ DAVE", "Independent", "+ DAVE"], label)
     expect([r.text(0) for r in rows[2:]] == THREE, f"{label}: rows are {[r.text(0) for r in rows[2:]]}")
     for row in rows[2:]:
         change = [re.fullmatch(r"[\d.]+ \[([+-][\d.]+)%\]", row.text(i)) for i in (2, 4)]
@@ -641,7 +641,7 @@ def combined(paper: Paper) -> dict:
     """Tab. 8: per-step speedup, native-scale scores and mean gain (%) over independent sampling."""
     rows = ["Independent", "Tree", "Tree + DAVE"]
     tab = study_table(paper, "sections/alg.tex", "tab:alg_combined",
-                      ["Method", "Speedup"] + BENCH_NAMES + ["Mean Gain (%)"], rows, THREE)
+                      ["Sampling Method", "Speedup"] + BENCH_NAMES + ["Mean Gain (%)"], rows, THREE)
     return {"rows": rows, **{key: {name: {"speedup": r.num(1), "scores": r.nums(range(2, 9)), "gain": r.num(9)}
                                    for name, r in tab[key].items()} for key in tab}}
 

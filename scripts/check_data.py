@@ -125,15 +125,15 @@ def main_table(P: dict, paper: B.Paper) -> None:
 
     mean = {r["name"]: r["v"][0] for r in rows}
     tex = paper.text("sections/method.tex")
-    m = sentence(tex, r"state-of-the-art results at \$([\d.]+)\$ and \$([\d.]+)\$", "Sec. 7")
+    m = sentence(tex, r"state-of-the-art scores at \$([\d.]+)\$ and \$([\d.]+)\$", "Sec. 7")
     if m:
         check([float(m.group(1)), float(m.group(2))] == [mean["Imago-6B"], mean["Imago-8B"]],
               f"Sec. 7 text: open-source state of the art at {m.group(1)} and {m.group(2)} = Mean of Imago-6B "
               "and Imago-8B")
-    m = sentence(tex, r"trailing by only \$([\d.]+)\$ points", "Sec. 7")
+    m = sentence(tex, r"within \$([\d.]+)\$ points of proprietary Nano-Banana", "Sec. 7")
     if m:
         check(close(float(m.group(1)), mean["Nano-Banana 2"] - mean["Imago-8B"], 1e-6),
-              f"Sec. 7 text: Imago-8B trails Nano-Banana 2 by {m.group(1)} points")
+              f"Sec. 7 text: Imago-8B is within {m.group(1)} points of Nano-Banana 2")
     m = sentence(tex, r"against (\d+) competitive T2I baselines", "Sec. 7")
     if m:
         check(int(m.group(1)) == P["nModels"] == 26, f"Sec. 7 text: {m.group(1)} baselines = nModels")
@@ -226,12 +226,11 @@ def reward(P: dict, paper: B.Paper, cross: dict) -> None:
     check(not wrong, "Tab. 3: the 35 correlations and 5 means are reproduced from the per-model scores to three "
                      "decimals", ", ".join(wrong))
     tex = paper.text("sections/reward.tex")
-    m = sentence(tex, r"mean Pearson correlations between ([\d.]+) and ([\d.]+)\. The 4B backbone already achieves "
-                      r"a mean correlation of \$r\s*=\s*([\d.]+)\$", "Sec. 4.3")
-    if m:
-        means = [b["meanR"] for b in S["backbones"]]
-        check([float(x) for x in m.groups()] == [min(means), max(means), tab3["Qwen3.5-4B"]["meanR"]],
-              f"Sec. 4.3 text: mean r between {m.group(1)} and {m.group(2)}, {m.group(3)} for the 4B backbone")
+    if sentence(tex, r"with Qwen3\.5-4B matching or exceeding larger models", "Sec. 4.3"):
+        means = {b["name"]: b["meanR"] for b in S["backbones"]}
+        check(means["Qwen3.5-4B"] == max(means.values()),
+              f"Sec. 4.3 text: the mean r of Qwen3.5-4B ({means['Qwen3.5-4B']}) matches or exceeds the larger "
+              f"backbones (others {min(means.values())} to {max(v for k, v in means.items() if k != 'Qwen3.5-4B')})")
 
     for key in ("flux", "zimage"):
         scores = rl[key]["scores"]

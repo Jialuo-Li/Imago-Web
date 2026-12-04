@@ -82,7 +82,7 @@
 
 <!-- ===================================================================== overview -->
 <section class="summary" aria-label="Overview">
-  <p class="lead">Modern T2I models already possess rich visual priors, yet under compositional pressure they stumble: entities are omitted, attributes bind to the wrong objects, and spatial relations collapse. Online RL can unlock this latent capability, but it has been studied mostly through the policy-update objective. We fix the objective and study the rest of the loop: the <b>reward signal</b>, the <b>training corpus</b>, and <b>rollout sampling</b>.</p>
+  <p class="lead">Modern T2I models already render light, texture, and style with fluency. Yet under dense compositional demands the structure begins to fray: entities slip away, attributes drift onto the wrong objects, and spatial relations unravel. Online RL can unlock what a pretrained model already knows, but it has been studied mainly through the policy-update objective. We fix the objective and study the rest of the loop: the <b>reward signal</b>, the <b>training corpus</b>, and <b>rollout sampling</b>.</p>
 
   <figure id="fig-loop" data-fig="loop">
     <div class="fig-head">
@@ -99,10 +99,10 @@
     <li data-stage="reward"><b>A compact MLLM's probability-weighted score is the best reward.</b> Zero-shot ProbScore outperforms preference-trained and prompt-likelihood rewards, avoids reward hacking, and does not need a larger backbone. <a class="jump" href="#reward">Reward&nbsp;↓</a></li>
     <li data-stage="corpus"><b>Short prompts first, then long ones.</b> On scene-graph-controlled corpora, a two-stage short-to-long curriculum outperforms single-stage training and naive mixing. <a class="jump" href="#corpus">Corpus&nbsp;↓</a></li>
     <li data-stage="sampling"><b>Share the rollout prefix, then diversify it.</b> Tree sampling, training-free feature modulation, and velocity norm regularization cut compute and gradient variance while raising accuracy. <a class="jump" href="#sampling">Sampling&nbsp;↓</a></li>
-    <li data-stage="recipe"><b>The recipe scales from 2B to 8B.</b> Full-parameter RL yields <i>Imago</i>-2B, -4B, -6B, and -8B, with open-source state-of-the-art results at 6B and 8B. <a class="jump" href="#imago"><i>Imago</i>&nbsp;↓</a></li>
+    <li data-stage="recipe"><b>The recipe scales from 2B to 8B.</b> Applying the recipe yields <i>Imago</i>-2B, -4B, -6B, and -8B without sacrificing visual appeal, with open-source state-of-the-art results at 6B and 8B. <a class="jump" href="#imago"><i>Imago</i>&nbsp;↓</a></li>
   </ol>
 
-  <p class="banner">Designing the reward signal, training environment, and rollout sampler is just as critical to effective T2I RL as refining the optimization objective.</p>
+  <p class="banner">Rather than viewing T2I RL solely through the policy objective, our findings favor designing reward, environment, and sampler jointly to unlock the visual structure pretrained models already hold.</p>
 </section>
 
 <!-- ===================================================================== evaluation -->
@@ -150,7 +150,7 @@
     <figcaption><b>The reward is the expected rating, not a sampled one.</b> <i>p<sub>θ</sub></i>(<i>s</i> | <i>x</i>, <i>c</i>, <i>q</i>) is the next-token probability of score <i>s</i> for image <i>x</i>, prompt <i>c</i>, and the instruction <i>q</i>, normalized over the ten scores. The distribution shown is illustrative.</figcaption>
   </figure>
 
-  <h3>As an evaluator: does it track compositional capability?</h3>
+  <h3>As an offline evaluator: does it track compositional capability?</h3>
   <p>For each benchmark we correlate a reward's mean score with the benchmark score across the <span data-n="models">26</span> T2I models. ProbScore stays at the top on every benchmark and keeps its correlation as prompts grow longer, while the other rewards degrade. UnifiedReward shares ProbScore's Qwen3.5-9B backbone and still trails it, which suggests that preference tuning weakens a model's ability to verify compositional constraints.</p>
 
   <figure id="fig-align" data-fig="rewardAlign">
@@ -173,7 +173,7 @@
     <figcaption><b>The correlation holds across MLLM families.</b> ProbScore with Qwen3.5-9B, Gemma-4-E4B-it, and GLM-5.3-Flash under identical settings, so its strength stems from the probability-weighted formulation rather than from one backbone.</figcaption>
   </figure>
 
-  <h3>As a training signal: does a better evaluator produce a better model?</h3>
+  <h3>As an online training signal: does a better evaluator train a better model?</h3>
   <p>We then train with four of these rewards and hold everything else fixed. ProbScore yields the best model on all seven benchmarks for both base models, mirroring its correlations, and keeps visual appeal on par with the preference-trained rewards.</p>
 
   <figure id="fig-reward-rl" data-fig="rewardRL">
@@ -198,7 +198,7 @@
   </figure>
 
   <h3>What does not help: prompt likelihood and larger backbones</h3>
-  <p>SpectraReward, another training-free reward, measures the log-likelihood of reconstructing the prompt from the image. Over hundreds of tokens an omitted entity changes only a small part of that likelihood: ProbScore outperforms it across the short-, medium-, and long-prompt regimes, with its advantage widening sharply on longer benchmarks. Scaling ProbScore's backbone from 4B to 320B parameters does not help either: all five backbones improve the base models by comparable margins.</p>
+  <p>SpectraReward, another training-free reward, measures the log-likelihood of reconstructing the prompt from the image. Over hundreds of tokens, averaging dilutes an omitted entity or a broken spatial relation across function words: ProbScore outperforms it across all three prompt-length regimes on both base models, and the margin widens as prompts grow longer. Scaling ProbScore's backbone from 4B to 320B parameters brings no further gain either: all five backbones yield similar compositional gains, because benchmark correlation already saturates at small scales.</p>
 
   <figure id="fig-spectra" data-fig="spectra">
     <div class="fig-head">
@@ -220,8 +220,8 @@
   </figure>
 
   <div class="takeaway">
-    <p><b>Offline correlation predicts optimization efficacy.</b> Benchmark correlation reliably forecasts training outcomes, so effective rewards can be identified without exploratory training sweeps.</p>
-    <p><b>Small pretrained MLLMs can provide robust zero-shot rewards.</b> ProbScore improves composition across prompt lengths without compromising visual appeal, avoiding preference reward hacking and the token dilution of prompt likelihood.</p>
+    <p><b>Offline correlation predicts RL effectiveness.</b> A reward's correlation with compositional benchmarks reliably forecasts how well it guides training. Screening candidates offline identifies strong rewards without costly RL trials and explains why larger reward backbones plateau once correlation saturates.</p>
+    <p><b>Compact frozen MLLMs make effective zero-shot rewards.</b> Applying ProbScore to a small pretrained MLLM improves compositional accuracy across prompt lengths while preserving visual appeal. It avoids both the reward hacking of preference-trained models and the token dilution of prompt likelihood.</p>
   </div>
 </section>
 
@@ -257,7 +257,7 @@
     <figcaption><b>A balanced corpus avoids severe drops on any category.</b> Relative gain over the base model on entity, attribute, relation, and other sub-categories, and overall.</figcaption>
   </figure>
 
-  <p>Prompt length matters as well. <i>Imago</i>-Short outperforms <i>Imago</i>-Long on almost every benchmark: although its prompts average only about 30 words, the gains generalize to benchmarks spanning hundreds of words, whereas training on long prompts from the start is harder to optimize. To combine both, we split training into two stages, starting the second from the first stage's weights with fresh optimizer and EMA states.</p>
+  <p>Prompt length matters as well. <i>Imago</i>-Short outperforms <i>Imago</i>-Long on almost every benchmark: although its prompts average roughly 30 words, the gains transfer well to benchmarks spanning hundreds of words, whereas training on long prompts from the start makes early RL exploration harder. To combine both, we split training into two stages, starting the second from the first stage's weights with fresh optimizer and EMA states.</p>
 
   <figure id="fig-curriculum" data-fig="curriculum">
     <div class="fig-head">
@@ -270,8 +270,8 @@
   </figure>
 
   <div class="takeaway">
-    <p><b>Both prompt design and length matter.</b> A balanced corpus is a stable choice across models, and training on short prompts generalizes well even to long-prompt composition.</p>
-    <p><b>Two-stage training outperforms single-stage RL.</b> Splitting training clears stale optimizer and EMA states, and a short-to-long curriculum unlocks long-prompt capability while preserving short-prompt accuracy.</p>
+    <p><b>Both prompt design and length matter.</b> A balanced corpus avoids severe category trade-offs across models even when single-axis corpora peak on individual skills. Meanwhile, concise prompts transfer well to long-prompt benchmarks, whereas direct long-prompt training is harder to optimize.</p>
+    <p><b>Two-stage training outperforms single-stage RL.</b> Splitting training into two stages clears stale optimizer and EMA states and consistently lifts performance. Pairing this reset with a short-to-long curriculum further unlocks long-prompt composition while preserving short-prompt accuracy.</p>
   </div>
 </section>
 
@@ -369,21 +369,21 @@
       <div class="fig-tools"><button class="replay" type="button"></button></div>
     </div>
     <div class="chart"></div>
-    <figcaption><b>The combined sampler keeps the speedup of tree sampling while improving compositional quality.</b> Per-step throughput of rollout and policy update relative to independent sampling, and mean relative gain over independent sampling across the seven benchmarks.</figcaption>
+    <figcaption><b>The combined sampler retains nearly the full per-step speedup of tree sampling and reaches the highest compositional gain on every model.</b> Per-step throughput of rollout and policy update relative to unregularized independent sampling, and mean relative gain over independent sampling across the seven benchmarks.</figcaption>
   </figure>
 
-  <div class="takeaway"><p><b>Rollout sampling is a design axis of its own.</b> Prefix-sharing tree sampling, zero-NFE DAVE feature modulation, and scalar velocity NormReg reduce rollout cost and reward-gradient variance while improving accuracy.</p></div>
+  <div class="takeaway"><p><b>Rollout sampling is a design axis of its own.</b> Prefix-sharing tree sampling and zero-extra-NFE DAVE modulation, stabilized by NormReg, jointly cut rollout cost and broaden exploration while improving fidelity.</p></div>
 </section>
 
 <!-- ===================================================================== imago -->
 <section class="sec" id="imago" data-stage="recipe">
   <p class="kicker"><span>What does the full recipe achieve?</span></p>
   <h2><i>Imago</i>: open-source state of the art at 6B and 8B</h2>
-  <p><i>Imago</i> integrates these findings without modifying the model architecture, and trains with neither classifier-free guidance nor KL regularization. Full-parameter fine-tuning of four open-source models yields <b><i>Imago</i>-2B</b>, <b><i>Imago</i>-4B</b>, <b><i>Imago</i>-6B</b>, and <b><i>Imago</i>-8B</b>.</p>
+  <p><i>Imago</i> combines zero-shot Qwen3.5-9B ProbScore as the reward signal, the two-stage <i>Imago</i>-Short → <i>Imago</i>-Long curriculum, and DiffusionNFT with tree sampling, DAVE, and NormReg, without CFG or KL regularization. Applying it to four open-source models with full-parameter updates yields <b><i>Imago</i>-2B</b>, <b><i>Imago</i>-4B</b>, <b><i>Imago</i>-6B</b>, and <b><i>Imago</i>-8B</b>.</p>
 
   <div class="recipe" id="recipe"></div>
 
-  <p>We compare <i>Imago</i> with <span data-n="baselines">26</span> T2I baselines: proprietary systems, unified multimodal models, and open-source diffusion and flow-matching models. <i>Imago</i> improves over its base model at every scale, most in the medium- and long-prompt regimes, and preserves or improves PickScore. <i>Imago</i>-6B and <i>Imago</i>-8B surpass every open-source baseline in overall compositional mean, at <span data-n="sota6">85.3</span> and <span data-n="sota8">87.7</span>, and <i>Imago</i>-8B trails the proprietary Nano-Banana 2 by only <span data-n="nb2gap">0.4</span> points.</p>
+  <p>We compare <i>Imago</i> with <span data-n="baselines">26</span> T2I baselines: proprietary systems, unified multimodal models, and open-source diffusion and flow-matching models. <i>Imago</i> improves over its base model at every scale, with the largest improvements in the long-prompt regime, and preserves or improves PickScore. <i>Imago</i>-6B and <i>Imago</i>-8B surpass every open-source baseline in compositional mean, at <span data-n="sota6">85.3</span> and <span data-n="sota8">87.7</span>, and <i>Imago</i>-8B comes within <span data-n="nb2gap">0.4</span> points of the proprietary Nano-Banana 2.</p>
 
   <figure id="tab-main" data-fig="mainTable" class="is-table">
     <div class="fig-head">
