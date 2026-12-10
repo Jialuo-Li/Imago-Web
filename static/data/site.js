@@ -14,8 +14,8 @@ window.SITE = {
   links: [
     { label: "Paper", icon: "paper", url: "", primary: true },
     { label: "arXiv", icon: "arxiv", url: "" },
-    { label: "Code", icon: "github", url: "https://github.com/Jialuo-Li/Imago" },
-    { label: "Eval", icon: "github", url: "https://github.com/Jialuo-Li/ImgEval" },
+    { label: "Code", icon: "github", url: "https://github.com/SHI-Labs/Imago" },
+    { label: "Eval", icon: "github", url: "https://github.com/SHI-Labs/ImgEval" },
     { label: "Models & Data", icon: "hf", url: "https://huggingface.co/collections/Jialuo21/imago" },
     { label: "BibTeX", icon: "quote", url: "#citation" },
   ],
