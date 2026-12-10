@@ -16,7 +16,7 @@ window.SITE = {
     { label: "arXiv", icon: "arxiv", url: "" },
     { label: "Code", icon: "github", url: "https://github.com/SHI-Labs/Imago" },
     { label: "Eval", icon: "github", url: "https://github.com/SHI-Labs/ImgEval" },
-    { label: "Models & Data", icon: "hf", url: "https://huggingface.co/collections/Jialuo21/imago" },
+    { label: "Models & Data", icon: "hf", url: "https://huggingface.co/collections/shi-labs/imago" },
     { label: "BibTeX", icon: "quote", url: "#citation" },
   ],
   bibtex: `@article{li2026imago,
