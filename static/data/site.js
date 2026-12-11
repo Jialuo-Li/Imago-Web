@@ -19,11 +19,13 @@ window.SITE = {
     { label: "Models & Data", icon: "hf", url: "https://huggingface.co/collections/shi-labs/imago" },
     { label: "BibTeX", icon: "quote", url: "#citation" },
   ],
-  bibtex: `@article{li2026imago,
-  title   = {Unlocking Compositional Visual Generation via Reinforcement Learning},
-  author  = {Li, Jialuo and Chen, Chieh-Yun and Huang, Jiannan and
-             Shi, Min and Zhou, Fengzhe and Shi, Humphrey},
-  journal = {arXiv preprint arXiv:2612.16496},
-  year    = {2026}
+  bibtex: `@misc{li2026unlockingcompositionalvisualgeneration,
+      title={Unlocking Compositional Visual Generation via Reinforcement Learning},
+      author={Jialuo Li and Chieh-Yun Chen and Jiannan Huang and Min Shi and Fengzhe Zhou and Humphrey Shi},
+      year={2026},
+      eprint={2612.16496},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2612.16496},
 }`,
 };
