@@ -12,8 +12,8 @@ window.SITE = {
   ],
   affiliation: "Georgia Tech",
   links: [
-    { label: "Paper", icon: "paper", url: "", primary: true },
-    { label: "arXiv", icon: "arxiv", url: "" },
+    { label: "Paper", icon: "paper", url: "https://arxiv.org/pdf/2612.16496", primary: true },
+    { label: "arXiv", icon: "arxiv", url: "https://arxiv.org/abs/2612.16496" },
     { label: "Code", icon: "github", url: "https://github.com/SHI-Labs/Imago" },
     { label: "Eval", icon: "github", url: "https://github.com/SHI-Labs/ImgEval" },
     { label: "Models & Data", icon: "hf", url: "https://huggingface.co/collections/shi-labs/imago" },
@@ -23,7 +23,7 @@ window.SITE = {
   title   = {Unlocking Compositional Visual Generation via Reinforcement Learning},
   author  = {Li, Jialuo and Chen, Chieh-Yun and Huang, Jiannan and
              Shi, Min and Zhou, Fengzhe and Shi, Humphrey},
-  journal = {arXiv preprint},
+  journal = {arXiv preprint arXiv:2612.16496},
   year    = {2026}
 }`,
 };
